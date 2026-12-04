@@ -410,6 +410,23 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Rebuild a saved typed modular decoder from its original evidence.
+    VerifyModularDecoder {
+        profile: PathBuf,
+        #[arg(long)]
+        esi: PathBuf,
+        /// Guard the exact profile identity at a zero-based ESI entry.
+        #[arg(long)]
+        device: Option<usize>,
+        #[arg(long)]
+        expect_layout: PathBuf,
+        #[arg(long)]
+        run_report: PathBuf,
+        #[arg(long)]
+        module_inventory: Option<PathBuf>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Build a new offline profile from a retained ESI catalog. Sends no bus writes.
     SelectPdos {
         profile: PathBuf,
@@ -1275,6 +1292,33 @@ fn main() -> Result<()> {
             let profile = review.offline_profile()?;
             profile.save(&out)?;
             output(&profile)
+        }
+        Command::VerifyModularDecoder {
+            profile,
+            esi,
+            device,
+            expect_layout,
+            run_report,
+            module_inventory,
+            out,
+        } => {
+            use ethercat_workbench::esi::modular_preview::audit::{Sources, verify};
+            let result = verify(
+                &profile,
+                Sources {
+                    esi: &esi,
+                    device,
+                    request: &expect_layout,
+                    run_report: &run_report,
+                    inventory: module_inventory.as_deref(),
+                },
+            )?;
+            inspection_export(&result, out.as_deref())?;
+            ensure!(
+                result.verified,
+                "modular decoder profile differs from the supplied evidence"
+            );
+            Ok(())
         }
         Command::SelectPdos {
             profile,

@@ -1,6 +1,6 @@
 # Research and handoff brief
 
-Version **0.120.0** exports offline decoder profiles for explicitly typed virtual module PDO entries after matching both saved PDO layouts. Physical qualification remains open. [Virtual module templates](pdo-selection.md#fill-templates-for-installed-module-slots) · [Verification history](../VERIFICATION.md)
+Version **0.121.0** reconstructs saved typed virtual module decoders and checks their source hashes, slot provenance and field definitions. Physical qualification remains open. [Modular decoder verification](pdo-selection.md#verify-a-saved-typed-module-decoder) · [Verification history](../VERIFICATION.md)
 
 ## Decisions to retain
 

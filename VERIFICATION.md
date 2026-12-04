@@ -1097,3 +1097,11 @@ The CLI exports six manually typed fields from the two virtual module slots afte
 The focused checks reject equal-size descriptor drift, SII in place of CoE, incompatible types, typed padding, missing type choices and edited provenance. They also verify partial typing, legacy export and preservation of an existing destination.
 
 Formatting, locked Clippy, all 197 Rust tests, the locked Windows x64 build and the focused CLI checks passed. The first headless regression stopped when the simulated CoE timing-unavailable case produced 93 valid cycles and 921 missed deadlines in one second. The isolated fixture and the full retry passed. The retry's synthetic 1 ms deadline and relative cases recorded 379 and 212 missed deadlines. Native desktop interaction, physical mapping, SAFEOP input and the GUI-plus-logger bench run remain unverified.
+
+## Version 0.121.0 saved typed modular decoder verification (2026-12-04)
+
+The focused CLI check reconstructs the typed two-module fixture from the ESI, saved assignment request, PREOP run report and inventory. It also verifies the profile exported by the v0.120.0 portable CLI. The receipt binds the raw profile hash and checks the planned slot choices and decoder fields against the reconstructed profile. Identical original files can be renamed or relocated. Manual placements, detected placements, log changes and offline RxPDO staging verify against their corresponding evidence.
+
+The refusal checks cover an altered source hash for each evidence file, missing or extra inventory, an invalid ESI index and a differing layout. Editing a decoder transform or changing the field kind in both the profile and its embedded provenance fails reconstruction comparison. Verification retains the earlier receipt if its output path already exists.
+
+Formatting, locked Clippy, all 197 Rust tests, the locked Windows x64 build, the focused CLI checks and the full headless regression passed. The synthetic 1 ms deadline and relative cases recorded 77 and 447 missed deadlines. Physical SAFEOP input and the GUI-plus-logger benchmark remain pending.

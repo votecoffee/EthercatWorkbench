@@ -2640,6 +2640,83 @@ def verify_virtual_module_pdo_templates(cli, destination, sample=None, request=N
         assert fragment in cli_call(cli, "validate", bad, success=False)
 
 
+    baseline = {
+        "esi": sample, "expect-layout": request, "run-report": report, "module-inventory": inventory,
+    }
+
+    def audit_args(profile, **overrides):
+        args = ["verify-modular-decoder", profile]
+        for key, path in (baseline | overrides).items():
+            if path is not None:
+                args.extend(("--" + key, path))
+        return args
+
+    def audit_profile(profile, name, *issues, **overrides):
+        receipt = destination / f"audit-{name}.json"
+        args = audit_args(profile, **overrides)
+        result = cli_call(cli, *args, "--out", receipt, success=not issues)
+        saved_receipt = json.loads(receipt.read_bytes())
+        assert result == saved_receipt
+        assert saved_receipt["verified"] == (not issues)
+        assert [issue["check"] for issue in saved_receipt["issues"]] == list(issues)
+        assert saved_receipt["profile_sha256"] == hashlib.sha256(profile.read_bytes()).hexdigest()
+        return saved_receipt
+
+    receipt = audit_profile(typed_path, "original")
+    assert receipt["scope"] == "saved_typed_modular_decoder_reconstruction" and receipt["rebuilt"]
+    assert receipt["slots"] == [0x400, 0, 0x400]
+    assert receipt["identity"] == verified["identity"]
+    audit_profile(staged_path, "staged")
+    logging = variant("logging-changed", lambda p: p["tx"][0].update(log=False), source=typed_path)
+    audit_profile(logging, "logging-changed")
+
+    # Source filenames are descriptive. Verify their contents after relocation.
+    relocated = destination / "relocated-evidence"
+    relocated.mkdir()
+    renamed = {}
+    for key, source in baseline.items():
+        target = relocated / f"{key}-{source.name}"
+        target.write_bytes(source.read_bytes())
+        renamed[key] = target
+    audit_profile(typed_path, "relocated", **renamed, device="0")
+    existing = destination / "audit-original.json"
+    raw_receipt = existing.read_bytes()
+    cli_call(cli, *audit_args(typed_path), "--out", existing, success=False)
+    assert existing.read_bytes() == raw_receipt
+
+    for key, issue in (
+        ("esi", "esi_hash"), ("expect-layout", "layout_request_hash"), ("run-report", "run_report_hash"),
+        ("module-inventory", "module_inventory_hash"),
+    ):
+        changed = destination / f"changed-source-{key}{baseline[key].suffix}"
+        changed.write_bytes(baseline[key].read_bytes() + b"\n")
+        mismatch = audit_profile(typed_path, f"changed-{key}", issue, **{key: changed})
+        assert mismatch["rebuilt"]
+    assert not audit_profile(typed_path, "unguarded-index", "reconstruction", device="9")["rebuilt"]
+    assert not audit_profile(typed_path, "missing-inventory", "inventory_source",
+                             **{"module-inventory": None})["rebuilt"]
+    assert not audit_profile(typed_path, "drifted-layout", "reconstruction",
+                             **{"expect-layout": drifted})["rebuilt"]
+
+    endian = variant("transform-changed", lambda p: p["tx"][0].update(big_endian=True), source=typed_path)
+    assert cli_call(cli, "validate", endian)["tx"][0]["big_endian"]
+    audit_profile(endian, "transform-changed", "tx_decoder_fields")
+
+    def coordinated_kind_change(profile):
+        profile["tx"][0]["kind"] = "signed"
+        profile["modular_decoder"]["typed_layout"]["tx"][0]["kind"] = "signed"
+
+    coordinated = variant("coordinated-change", coordinated_kind_change, source=typed_path)
+    assert cli_call(cli, "validate", coordinated)["tx"][0]["kind"] == "signed"
+    audit_profile(coordinated, "coordinated-change", "modular_provenance", "tx_decoder_fields")
+
+    manual_path = destination / "manual-placement-decoder.json"
+    cli_call(cli, "export-modular-profile", sample, *selector, *choices, "--run-report", report,
+             "--expect-layout", request, "--out", manual_path)
+    audit_profile(manual_path, "manual-placement", **{"module-inventory": None})
+    audit_profile(manual_path, "extra-inventory", "inventory_source")
+
+
 def verify_dynamic_pdo_readback(cli, destination, sample=None):
     """Keep CoE declarations, observed runtime descriptors and ESI hints separate."""
     sample = ROOT / "samples/dynamic-pdo.esi.xml" if sample is None else sample

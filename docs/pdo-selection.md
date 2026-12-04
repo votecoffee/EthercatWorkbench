@@ -162,6 +162,16 @@ In the assignment request, add `kind` to the virtual module entries you want to 
 
 With `--expect-layout`, export requires both saved images to match the complete requested layouts. Directions containing virtual templates require an explicit CoE source. The profile records the request digest and each typed entry's slot, PDO and final bit position. These fields have manual provenance. The standard decoder and offline RxPDO staging use the saved profile. The desktop **Device → Saved modular layout** section shows the request digest and typed field counts. [Assignment request](../samples/virtual-module-pdo-expected.json)
 
+### Verify a saved typed module decoder
+
+Use `verify-modular-decoder` to rebuild a typed profile against the original evidence. Workbench restores the recorded slot choices and counts. Include the inventory file if the profile records one. If the ESI contains duplicate entries for the profile's exact identity, supply the original `--device` index.
+
+```powershell
+.\ethercat-workbench-cli.exe verify-modular-decoder .local/module-typed-decoder.json --esi samples/virtual-module-pdo-template.esi.xml --expect-layout samples/virtual-module-pdo-expected.json --run-report .local/module-readback.json --module-inventory .local/module-inventory.json --out .local/module-decoder-check.json
+```
+
+The command checks SHA-256 for the ESI, layout request, run report and any inventory. It checks field order, types, transforms and slot provenance against the reconstruction. You can move or rename the source files if their bytes are intact. The same mapping can still verify after offline RxPDO staging or changes to logging selections. Check `verified` and `issues` in the JSON receipt. A mismatch returns a failing exit status. Supply a fresh path for `--out`.
+
 ## Review virtual TxPDOs backed by ESC registers
 
 Run `preview-register-pdos` with an ESI and an exact identity or device index. The review lists device-level virtual TxPDOs with declared entries. The supported geometry uses a virtual `Inputs` SyncManager with an explicit `StartAddress` and one default PDO. Without a manual start bit, each entry must describe consecutive nonzero ESC register addresses, beginning at that start, with zero or omitted subindex and a whole-byte bit length. The entire range must stay within `0x0000–0x0EFF`. Unsupported geometry stays visible with the reason and the original declarations. [ETG.2000, Tables 29 and 81](https://jianwei.fun/wp-content/uploads/2023/11/ETG2000_S_R_V1i0i7_EtherCATSlaveInformationSpecification.pdf)
