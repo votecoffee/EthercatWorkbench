@@ -382,6 +382,9 @@ impl Profile {
                 .as_ref()
                 .context("modular decoder requires ESI provenance")?;
             decoder.validate_slot_counts(esi)?;
+            if let Some(layout) = &decoder.typed_layout {
+                layout.validate(self, esi, decoder)?;
+            }
             ensure!(
                 self.esi_pdo_selection.is_none(),
                 "a modular decoder cannot carry a device-level PDO selection"

@@ -1,8 +1,12 @@
 //! Compose an offline PDO image from explicit assignment choices and resolved ESI definitions.
-use super::{SlotPreview, readback};
+use super::{
+    SlotPreview,
+    profile::{TemplateField, TypedLayout},
+    readback,
+};
 use crate::{
     esi::modular::ModulePdoGroup,
-    model::{EsiSource, Identity, MAX_PAYLOAD},
+    model::{EsiSource, Identity, Kind, MAX_PAYLOAD},
     pdo::{Entry, Layout, MappingSource, Pdo, SyncManager},
     pdo_catalog::Direction,
 };
@@ -45,6 +49,7 @@ struct ManualEntry {
     object_index: u16,
     subindex: u8,
     width: u8,
+    kind: Option<Kind>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -78,6 +83,8 @@ struct Image {
     image_bytes: usize,
     entries: Vec<Entry>,
     pdo_sources: Vec<PdoSource>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    template_fields: Vec<TemplateField>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     split_groups: Vec<SplitGroupPadding>,
 }
@@ -129,6 +136,35 @@ struct Candidate {
 }
 
 impl ExpectedLayout {
+    pub(super) fn into_typed_layout(self) -> Result<TypedLayout> {
+        ensure!(
+            !self.tx.template_fields.is_empty() || !self.rx.template_fields.is_empty(),
+            "expected layout has no typed virtual module entries"
+        );
+        let saved = self
+            .saved_comparison
+            .context("typed module fields require saved PDO readback")?;
+        for (direction, expected, observed) in [
+            (Direction::Tx, &self.tx, saved.tx),
+            (Direction::Rx, &self.rx, saved.rx),
+        ] {
+            ensure!(
+                observed.assignments_match == Some(true)
+                    && observed.observed_bytes == Some(expected.image_bytes),
+                "typed module export requires a matching saved {direction:?} layout{}",
+                observed
+                    .unavailable
+                    .map_or_else(String::new, |reason| format!(" ({reason})"))
+            );
+        }
+        Ok(TypedLayout {
+            request_file_name: self.file_name,
+            request_sha256: self.sha256,
+            tx: self.tx.template_fields,
+            rx: self.rx.template_fields,
+        })
+    }
+
     pub(super) fn compare_saved(&mut self, readback: &readback::Comparison) {
         let compare = |direction, expected: &Image| {
             let (actual, observed_bytes, unavailable) = readback.observed_layout(direction);
@@ -451,6 +487,7 @@ fn compose_direction(
         sync_managers: Vec::new(),
     };
     let mut pdo_sources = Vec::new();
+    let mut template_fields = Vec::new();
     let mut exclusions = Vec::new();
     let mut chosen = chosen.into_iter().peekable();
     let mut direction_bits = 0usize;
@@ -499,6 +536,34 @@ fn compose_direction(
                     (1..=255).contains(&manual.len()),
                     "virtual PDO {index:#06x} needs 1 to 255 manual entries"
                 );
+                if manual.iter().any(|entry| entry.kind.is_some()) {
+                    let Origin::ModuleVirtualTemplate { slot, module_ident } = &candidate.origin
+                    else {
+                        anyhow::bail!("typed entries require a virtual module template");
+                    };
+                    let mut bit = direction_bits;
+                    for entry in manual {
+                        if let Some(kind) = entry.kind {
+                            ensure!(
+                                entry.object_index != 0,
+                                "PDO padding cannot carry a field kind"
+                            );
+                            let definition = TemplateField {
+                                slot: *slot,
+                                module_ident: *module_ident,
+                                pdo_index: index,
+                                object_index: entry.object_index,
+                                subindex: entry.subindex,
+                                bit,
+                                width: usize::from(entry.width),
+                                kind,
+                            };
+                            definition.field(direction).validate()?;
+                            template_fields.push(definition);
+                        }
+                        bit += usize::from(entry.width);
+                    }
+                }
                 layout.mapping_source = MappingSource::EsiWithManualEntries;
                 manual
                     .iter()
@@ -593,6 +658,7 @@ fn compose_direction(
             image_bytes,
             entries,
             pdo_sources,
+            template_fields,
             split_groups,
         },
         exclusions,

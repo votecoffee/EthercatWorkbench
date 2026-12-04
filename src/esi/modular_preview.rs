@@ -104,6 +104,9 @@ impl Preview {
             &self.slots,
             self.slot_counts,
             self.module_inventory,
+            self.expected_layout
+                .map(expected::ExpectedLayout::into_typed_layout)
+                .transpose()?,
         )
     }
 

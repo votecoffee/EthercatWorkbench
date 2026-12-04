@@ -1,6 +1,6 @@
 # Research and handoff brief
 
-Version **0.119.0** composes entryless virtual module PDO templates using explicit descriptors at resolved slot indexes and compares them with saved CoE assignments. Physical qualification remains open. [Virtual module templates](pdo-selection.md#fill-templates-for-installed-module-slots) · [Verification history](../VERIFICATION.md)
+Version **0.120.0** exports offline decoder profiles for explicitly typed virtual module PDO entries after matching both saved PDO layouts. Physical qualification remains open. [Virtual module templates](pdo-selection.md#fill-templates-for-installed-module-slots) · [Verification history](../VERIFICATION.md)
 
 ## Decisions to retain
 

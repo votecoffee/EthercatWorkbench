@@ -404,6 +404,9 @@ enum Command {
         selection: ModularSelection,
         #[arg(long)]
         run_report: PathBuf,
+        /// Include explicitly typed virtual module entries after matching the whole layout.
+        #[arg(long)]
+        expect_layout: Option<PathBuf>,
         #[arg(long)]
         out: PathBuf,
     },
@@ -1261,9 +1264,13 @@ fn main() -> Result<()> {
         Command::ExportModularProfile {
             selection,
             run_report,
+            expect_layout,
             out,
         } => {
             let mut review = selection.preview()?;
+            if let Some(path) = expect_layout {
+                review.compose_expected_layout(&path)?;
+            }
             review.compare_saved_run(&run_report)?;
             let profile = review.offline_profile()?;
             profile.save(&out)?;

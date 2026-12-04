@@ -13,12 +13,14 @@
         {
           "object_index": 24641,
           "subindex": 0,
-          "width": 16
+          "width": 16,
+          "kind": "unsigned"
         },
         {
           "object_index": 8448,
           "subindex": 2,
-          "width": 1
+          "width": 1,
+          "kind": "bool"
         },
         {
           "object_index": 0,
@@ -34,12 +36,14 @@
         {
           "object_index": 26689,
           "subindex": 0,
-          "width": 16
+          "width": 16,
+          "kind": "signed"
         },
         {
           "object_index": 8960,
           "subindex": 2,
-          "width": 1
+          "width": 1,
+          "kind": "bool"
         },
         {
           "object_index": 0,
@@ -61,7 +65,8 @@
         {
           "object_index": 24640,
           "subindex": 0,
-          "width": 16
+          "width": 16,
+          "kind": "unsigned"
         }
       ]
     },
@@ -72,7 +77,8 @@
         {
           "object_index": 26688,
           "subindex": 0,
-          "width": 16
+          "width": 16,
+          "kind": "signed"
         }
       ]
     }

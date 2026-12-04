@@ -149,7 +149,18 @@ In the modular preview, look for `virtual_template: true` and use `mapping.resol
 .\ethercat-workbench-cli.exe preview-modular-pdos samples/virtual-module-pdo-template.esi.xml --identity 0x00ff1000/16/1 --module-inventory .local/module-inventory.json --expect-layout samples/virtual-module-pdo-expected.json --run-report .local/module-readback.json --out .local/module-template-review.json
 ```
 
-The authored ESI describes two configurable modules and an empty optional slot between them. The request matches the 7-byte Tx and 4-byte Rx images uploaded in virtual PREOP. A different object index fails the descriptor comparison even when its width is the same. The composed layout is an offline expectation. The modular payload decoder and profile exporter list these templates as withheld because the ESI supplies no typed entries for them. [Authored ESI](../samples/virtual-module-pdo-template.esi.xml) · [Assignment request](../samples/virtual-module-pdo-expected.json)
+The authored ESI describes two configurable modules and an empty optional slot between them. The request matches the 7-byte Tx and 4-byte Rx images uploaded in virtual PREOP. A different object index fails the descriptor comparison even when its width is the same. The composed layout is an offline expectation. The inline modular payload decoder and the default profile export withhold these fields. For an explicit typed export, follow the next section. [Authored ESI](../samples/virtual-module-pdo-template.esi.xml) · [Assignment request](../samples/virtual-module-pdo-expected.json)
+
+### Export a typed virtual module decoder
+
+In the assignment request, add `kind` to the virtual module entries you want to decode. Choose `bool`, `unsigned`, `signed`, `f32`, `f64` or `raw`. Leave padding untyped. Workbench checks the type's width and alignment at its resolved bit position. Untyped entries are omitted from the decoder.
+
+```powershell
+.\ethercat-workbench-cli.exe export-modular-profile samples/virtual-module-pdo-template.esi.xml --identity 0x00ff1000/16/1 --module-inventory .local/module-inventory.json --run-report .local/module-readback.json --expect-layout samples/virtual-module-pdo-expected.json --out .local/module-typed-decoder.json
+.\ethercat-workbench-cli.exe decode .local/module-typed-decoder.json "34 12 01 CD AB FE A5"
+```
+
+With `--expect-layout`, export requires both saved images to match the complete requested layouts. Directions containing virtual templates require an explicit CoE source. The profile records the request digest and each typed entry's slot, PDO and final bit position. These fields have manual provenance. The standard decoder and offline RxPDO staging use the saved profile. The desktop **Device → Saved modular layout** section shows the request digest and typed field counts. [Assignment request](../samples/virtual-module-pdo-expected.json)
 
 ## Review virtual TxPDOs backed by ESC registers
 

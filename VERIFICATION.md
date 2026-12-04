@@ -1089,3 +1089,11 @@ The authored ESI has entryless virtual TxPDO and RxPDO templates in two populate
 Changing a manual object index at the same width fails the comparison, and an SII source leaves it unavailable. The test also checks missing entries, invalid padding, replacement of declared entries, fixed or populated virtual templates, replaced templates, virtual SyncManagers and existing output preservation. The standard modular decoder and profile export retain the decoded device field and identify the template PDOs as withheld.
 
 Formatting, locked Clippy, all 197 Rust tests, the locked Windows x64 release build, the focused CLI test and the full headless Windows regression passed. The synthetic 1 ms deadline and relative cases recorded 0 and 1 missed deadlines. Physical mapping compatibility, SAFEOP input and timing qualification remain open.
+
+## Version 0.120.0 typed virtual module PDO export (2026-12-04)
+
+The CLI exports six manually typed fields from the two virtual module slots after both complete layouts match saved PREOP readback. A reload checks the retained slot, identity, type and geometry. The fixture decodes the Tx values 4660, true, -21555 and false alongside the ESI device field 165. It decodes both Rx words and stages 3412FEFF offline. The profile retains the request and report digests. The desktop displays the request digest and field counts in the saved modular layout section.
+
+The focused checks reject equal-size descriptor drift, SII in place of CoE, incompatible types, typed padding, missing type choices and edited provenance. They also verify partial typing, legacy export and preservation of an existing destination.
+
+Formatting, locked Clippy, all 197 Rust tests, the locked Windows x64 build and the focused CLI checks passed. The first headless regression stopped when the simulated CoE timing-unavailable case produced 93 valid cycles and 921 missed deadlines in one second. The isolated fixture and the full retry passed. The retry's synthetic 1 ms deadline and relative cases recorded 379 and 212 missed deadlines. Native desktop interaction, physical mapping, SAFEOP input and the GUI-plus-logger bench run remain unverified.

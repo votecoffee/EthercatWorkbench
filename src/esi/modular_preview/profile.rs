@@ -3,7 +3,7 @@ use super::{
     SlotCount, SlotPreview, decode::field_positions, readback::Comparison, slot_positions,
 };
 use crate::{
-    model::{EsiSource, Field, Profile},
+    model::{EsiSource, Field, Kind, Profile, Source},
     pdo::MappingSource,
     pdo_catalog::Direction,
 };
@@ -21,6 +21,8 @@ pub struct Provenance {
     pub slot_counts: Vec<SlotCount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub module_inventory: Option<super::inventory::Comparison>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typed_layout: Option<TypedLayout>,
     pub tx: ImageSource,
     pub rx: ImageSource,
 }
@@ -41,6 +43,124 @@ impl Provenance {
             );
         }
         Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TypedLayout {
+    pub request_file_name: String,
+    pub request_sha256: String,
+    pub tx: Vec<TemplateField>,
+    pub rx: Vec<TemplateField>,
+}
+
+impl TypedLayout {
+    pub(crate) fn validate(
+        &self,
+        profile: &Profile,
+        baseline: &EsiSource,
+        source: &Provenance,
+    ) -> Result<()> {
+        ensure!(
+            !self.request_file_name.is_empty()
+                && self.request_sha256.len() == 64
+                && self
+                    .request_sha256
+                    .bytes()
+                    .all(|byte| byte.is_ascii_hexdigit())
+                && (!self.tx.is_empty() || !self.rx.is_empty()),
+            "invalid typed modular layout provenance"
+        );
+        ensure!(
+            profile.expected_identity.as_ref() == Some(&baseline.identity),
+            "typed modular decoder requires the exact ESI identity"
+        );
+        for (direction, definitions, image, bytes, fields, range) in [
+            (
+                Direction::Tx,
+                &self.tx,
+                &source.tx,
+                profile.tx_bytes,
+                &profile.tx,
+                0x1a00..=0x1bff,
+            ),
+            (
+                Direction::Rx,
+                &self.rx,
+                &source.rx,
+                profile.rx_bytes,
+                &profile.rx,
+                0x1600..=0x17ff,
+            ),
+        ] {
+            ensure!(
+                image.image_bytes == bytes,
+                "typed modular decoder image length differs from saved layout"
+            );
+            if definitions.is_empty() {
+                continue;
+            }
+            ensure!(
+                image.mapping_source == Some(MappingSource::Coe)
+                    && definitions.windows(2).all(|pair| pair[0].bit < pair[1].bit),
+                "invalid saved CoE provenance for typed {direction:?} module fields"
+            );
+            for definition in definitions {
+                let expected = definition.field(direction);
+                ensure!(
+                    definition.module_ident != 0
+                        && source.slots.get(definition.slot) == Some(&definition.module_ident)
+                        && range.contains(&definition.pdo_index)
+                        && definition.object_index != 0
+                        && fields.iter().any(|field| {
+                            field.bit == expected.bit
+                                && field.width == expected.width
+                                && field.kind == expected.kind
+                                && field.source == Source::Manual
+                                && field.pdo_index == expected.pdo_index
+                                && field.object_index == expected.object_index
+                                && field.subindex == expected.subindex
+                        }),
+                    "field at bit {} differs from the saved typed {direction:?} module layout",
+                    definition.bit
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateField {
+    pub slot: usize,
+    pub module_ident: u32,
+    pub pdo_index: u16,
+    pub object_index: u16,
+    pub subindex: u8,
+    pub bit: usize,
+    pub width: usize,
+    pub kind: Kind,
+}
+
+impl TemplateField {
+    pub(super) fn field(&self, direction: Direction) -> Field {
+        Field {
+            name: format!(
+                "Slot {} Object [{:04X}/{:04X}:{:02X} @{}]",
+                self.slot, self.pdo_index, self.object_index, self.subindex, self.bit
+            ),
+            bit: self.bit,
+            width: self.width,
+            kind: self.kind,
+            log: direction == Direction::Tx,
+            source: Source::Manual,
+            pdo_index: Some(self.pdo_index),
+            object_index: Some(self.object_index),
+            subindex: Some(self.subindex),
+            ..Field::default()
+        }
     }
 }
 
@@ -101,10 +221,17 @@ pub(super) fn build(
     slots: &[SlotPreview],
     slot_counts: Vec<SlotCount>,
     module_inventory: Option<super::inventory::Comparison>,
+    typed_layout: Option<TypedLayout>,
 ) -> Result<Profile> {
     readback.require_group_agreement()?;
-    let (tx_source, tx) = image(Direction::Tx, readback, slots, &esi)?;
-    let (rx_source, rx) = image(Direction::Rx, readback, slots, &esi)?;
+    let tx_manual = typed_layout
+        .as_ref()
+        .map_or(&[][..], |layout| layout.tx.as_slice());
+    let rx_manual = typed_layout
+        .as_ref()
+        .map_or(&[][..], |layout| layout.rx.as_slice());
+    let (tx_source, tx) = image(Direction::Tx, readback, slots, &esi, tx_manual)?;
+    let (rx_source, rx) = image(Direction::Rx, readback, slots, &esi, rx_manual)?;
     ensure!(
         !tx.is_empty() || !rx.is_empty(),
         "saved PDO layouts have no decodable device or module fields"
@@ -130,6 +257,7 @@ pub(super) fn build(
             slots: slots.iter().map(|slot| slot.module_ident).collect(),
             slot_counts,
             module_inventory,
+            typed_layout,
             tx: tx_source,
             rx: rx_source,
         }),
@@ -144,9 +272,10 @@ fn image(
     readback: &Comparison,
     slots: &[SlotPreview],
     esi: &EsiSource,
+    manual: &[TemplateField],
 ) -> Result<(ImageSource, Vec<Field>)> {
     let image_bytes = readback.image_bytes(direction)?;
-    let (positions, withheld_pdos) = field_positions(direction, slots, esi, readback);
+    let (positions, mut withheld_pdos) = field_positions(direction, slots, esi, readback);
     let mut fields = Vec::new();
     let mut unavailable_fields = Vec::new();
     for position in positions {
@@ -158,6 +287,11 @@ fn image(
                 reason: error.to_string(),
             }),
         }
+    }
+    if !manual.is_empty() {
+        withheld_pdos.retain(|pdo| !manual.iter().any(|definition| definition.pdo_index == *pdo));
+        fields.extend(manual.iter().map(|definition| definition.field(direction)));
+        fields.sort_by_key(|field| field.bit);
     }
     Ok((
         ImageSource {

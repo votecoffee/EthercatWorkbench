@@ -2571,6 +2571,75 @@ def verify_virtual_module_pdo_templates(cli, destination, sample=None, request=N
         reject(alternate, request, fragment)
 
 
+    typed_command = ("export-modular-profile", sample, *selector, *evidence)
+    typed_path = destination / "typed-decoder.json"
+    typed = cli_call(cli, *typed_command, "--expect-layout", request, "--out", typed_path)
+    assert cli_call(cli, "validate", typed_path) == typed == json.loads(typed_path.read_bytes())
+    saved = typed["modular_decoder"]
+    layout = saved["typed_layout"]
+    assert layout["request_file_name"] == request.name
+    assert layout["request_sha256"] == hashlib.sha256(request.read_bytes()).hexdigest()
+    assert saved["report_sha256"] == hashlib.sha256(report.read_bytes()).hexdigest()
+    assert saved["tx"]["mapping_source"] == saved["rx"]["mapping_source"] == "coe"
+    assert saved["tx"]["withheld_pdos"] == saved["rx"]["withheld_pdos"] == []
+    assert [(e["slot"], e["module_ident"], e["pdo_index"], e["bit"], e["kind"]) for e in layout["tx"]] == [
+        (0, 0x400, 0x1A00, 0, "unsigned"), (0, 0x400, 0x1A00, 16, "bool"),
+        (2, 0x400, 0x1A20, 24, "signed"), (2, 0x400, 0x1A20, 40, "bool"),
+    ]
+    assert [field["source"] for field in typed["tx"]] == ["manual"] * 4 + ["esi"]
+    assert [field["source"] for field in typed["rx"]] == ["manual"] * 2
+    assert [row["value"] for row in cli_call(cli, "decode", typed_path, "34 12 01 CD AB FE A5")] == [
+        "4660", "true", "-21555", "false", "165",
+    ]
+    assert [row["value"] for row in cli_call(cli, "decode", typed_path, "EF BE 02 80", "--rx")] == [
+        "48879", "-32766",
+    ]
+    staged_path = destination / "typed-staged.json"
+    cli_call(cli, "stage-rx", typed_path, "--zero", "--set", "0=4660", "--set", "1=-2",
+             "--out", staged_path)
+    assert cli_call(cli, "validate", staged_path)["staged_rx_hex"] == "3412FEFF"
+    assert cli_call(cli, "validate", staged_path)["modular_decoder"]["typed_layout"] == layout
+    cli_call(cli, *typed_command, "--expect-layout", request, "--out", typed_path, success=False)
+    assert typed == json.loads(typed_path.read_bytes())
+
+    def reject_export(manifest, fragment, command=typed_command):
+        target = destination / "unexpected-typed.json"
+        error = cli_call(cli, *command, "--expect-layout", manifest, "--out", target, success=False)
+        assert fragment in error and not target.exists(), error
+
+    reject_export(drifted, "requires a matching saved Tx layout")
+    reject_export(request, "virtual PDO templates require saved CoE",
+                  command=("export-modular-profile", sample, *selector, *choices, "--run-report", sii))
+    invalid_kind = variant("incompatible-kind", lambda data: data["tx"][0]["entries"][0].update(kind="bool"))
+    reject_export(invalid_kind, "invalid width or alignment for Bool")
+    typed_padding = variant("typed-padding", lambda data: data["tx"][0]["entries"][2].update(kind="unsigned"))
+    reject_export(typed_padding, "PDO padding cannot carry a field kind")
+
+    def remove_types(data):
+        for direction in ("tx", "rx"):
+            for pdo in data[direction]:
+                for entry in pdo.get("entries", ()):
+                    entry.pop("kind", None)
+
+    untyped = variant("untyped-layout", remove_types)
+    reject_export(untyped, "expected layout has no typed virtual module entries")
+    partial = variant("partial-typed-layout", lambda data: data["rx"][1]["entries"][0].pop("kind"))
+    partial_profile = cli_call(cli, *typed_command, "--expect-layout", partial,
+                               "--out", destination / "typed-partial.json")
+    assert partial_profile["modular_decoder"]["rx"]["withheld_pdos"] == [0x1620]
+    assert len(partial_profile["rx"]) == 1
+
+    for name, mutate, fragment in (
+        ("field-kind-edited", lambda p: p["tx"][0].update(kind="signed"), "differs from the saved typed Tx"),
+        ("slot-edited", lambda p: p["modular_decoder"]["typed_layout"]["tx"][0].update(slot=1),
+         "differs from the saved typed Tx"),
+        ("request-hash-edited", lambda p: p["modular_decoder"]["typed_layout"].update(request_sha256="bad"),
+         "invalid typed modular layout provenance"),
+    ):
+        bad = variant(name, mutate, source=typed_path)
+        assert fragment in cli_call(cli, "validate", bad, success=False)
+
+
 def verify_dynamic_pdo_readback(cli, destination, sample=None):
     """Keep CoE declarations, observed runtime descriptors and ESI hints separate."""
     sample = ROOT / "samples/dynamic-pdo.esi.xml" if sample is None else sample

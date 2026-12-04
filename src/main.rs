@@ -403,6 +403,15 @@ impl App {
                         decoder.report_file_name, decoder.reported_backend
                     ));
                     ui.small(format!("Saved run SHA-256 {}", decoder.report_sha256));
+                    if let Some(layout) = &decoder.typed_layout {
+                        ui.label(format!(
+                            "Manual template fields · Tx {} / Rx {} · {}",
+                            layout.tx.len(),
+                            layout.rx.len(),
+                            layout.request_file_name
+                        ));
+                        ui.small(format!("Layout request SHA-256 {}", layout.request_sha256));
+                    }
                     if let Some(inventory) = &decoder.module_inventory {
                         ui.label(format!(
                             "Module inventory · {} · Configured {} · Detected {}",
