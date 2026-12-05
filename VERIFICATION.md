@@ -1113,3 +1113,11 @@ The focused CLI check creates a bundle from the staged profile and the original 
 Verification rejects incomplete folders, a same-size profile byte change and an edited mapping paired with a rewritten receipt. Creation rejects evidence that fails reconstruction. Both commands preserve existing destinations.
 
 Formatting, locked Clippy, all 197 Rust tests, the locked Windows x64 build, and the focused CLI checks passed. The first full regression stopped at the Windows shared-memory shutdown check after the final snapshot could not be written. The isolated retry stopped when the publisher exited during the held-reader probes. The preceding packaged release passed the isolated fixture, and the current build passed the full retry. The synthetic 1 ms deadline and relative cases recorded 666 and 1331 missed deadlines. Physical SAFEOP input and the GUI-plus-logger benchmark remain pending.
+
+## Version 0.123.0 desktop modular decoder bundle review (2026-12-05)
+
+A headless desktop test builds a typed modular decoder bundle using an authored two-module readback. The Review worker verifies the relocated folder and freezes the profile it checked. The rendered result includes the saved TxPDO and RxPDO image sizes, manual field metadata and 3412FEFF as staged RxPDO bytes. The test changes the path field and then edits a copied source file on disk. The completed result continues to use the verified copy, and a fresh review rejects the edit.
+
+The test checks cancellation before reading, schema equality with the CLI verification receipt and protection of an existing export path. The page isolation check covers the new Modular decoder controls. The Windows client build and the layout checks use no native desktop interaction.
+
+Formatting, locked Clippy, all 198 Rust tests, the locked Windows x64 build, the focused CLI checks and the full headless regression passed. The CLI reopened a bundle created and verified by the v0.122.0 portable build. The synthetic 1 ms deadline and relative cases recorded 75 and 12 missed deadlines. Physical SAFEOP input and the GUI-plus-logger benchmark remain pending.

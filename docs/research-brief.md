@@ -1,6 +1,6 @@
 # Research and handoff brief
 
-Version **0.122.0** archives a verified typed virtual module decoder with its original evidence and reconstructs it after relocation. Physical qualification remains open. [Modular decoder bundles](pdo-selection.md#bundle-a-typed-module-decoder) · [Verification history](../VERIFICATION.md)
+Version **0.123.0** opens verified modular decoder bundles in the desktop Review tab. It shows typed TxPDO and RxPDO mappings, source evidence and saved staged bytes. Physical qualification remains open. [Desktop modular review](desktop-review.md#review-a-modular-decoder-bundle) · [Verification history](../VERIFICATION.md)
 
 ## Decisions to retain
 

@@ -181,7 +181,7 @@ Use a fresh directory to keep the profile with the ESI, assignment request, run 
 .\ethercat-workbench-cli.exe verify-modular-decoder-bundle .local/module-decoder-bundle --out .local/module-bundle-check.json
 ```
 
-Move or copy the complete directory to reopen it elsewhere. Workbench reads the fixed filenames inside it, checks their lengths and SHA-256 digests, and rebuilds the decoder from the copied evidence. The bundle writes `bundle.json` when copying completes. Verification requires this receipt. Open the archived `profile.json` with the standard offline decoder after verification. The bundle preserves any staged RxPDO bytes as saved.
+Move or copy the complete directory to reopen it elsewhere. Workbench reads the fixed filenames inside it, checks their lengths and SHA-256 digests, and rebuilds the decoder from the copied evidence. The bundle writes `bundle.json` when copying completes. Verification requires this receipt. Use **Review → Modular decoder** to verify the folder and see its typed mappings and staged bytes. Open the archived `profile.json` with the standard offline decoder to decode another payload. The bundle preserves any staged RxPDO bytes as saved.
 
 ## Review virtual TxPDOs backed by ESC registers
 

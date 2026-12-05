@@ -3,6 +3,8 @@ use super::audit::{Sources, Verification, inspect};
 use crate::{
     comparison_bundle::{FileStamp, copy_checked, json_bytes, require_entry, write_new},
     input_group::read_json,
+    model::Profile,
+    review::check_cancel,
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -50,16 +52,30 @@ impl Receipt {
 
 #[derive(Debug, Serialize)]
 pub struct VerifiedBundle {
-    directory: PathBuf,
-    receipt_sha256: String,
+    pub directory: PathBuf,
+    pub receipt_sha256: String,
     receipt: Receipt,
     verification: Verification,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Review {
+    #[serde(flatten)]
+    pub verified: VerifiedBundle,
+    #[serde(skip)]
+    pub profile: Profile,
+}
+
+struct Checked {
+    receipt: Receipt,
+    verification: Verification,
+    profile: Profile,
 }
 
 pub fn create(profile: &Path, sources: Sources<'_>, output: &Path) -> Result<Receipt> {
     let directory =
         std::path::absolute(output).context("resolve modular decoder bundle directory")?;
-    let (receipt, _) = check_sources(profile, &sources)?;
+    let receipt = check_sources(profile, &sources, None)?.receipt;
     fs::create_dir(&directory)
         .with_context(|| format!("create new bundle directory {}", directory.display()))?;
     (|| -> Result<()> {
@@ -86,6 +102,11 @@ pub fn create(profile: &Path, sources: Sources<'_>, output: &Path) -> Result<Rec
 }
 
 pub fn verify(directory: &Path) -> Result<VerifiedBundle> {
+    Ok(review(directory, None)?.verified)
+}
+
+pub(crate) fn review(directory: &Path, stop: Option<&AtomicBool>) -> Result<Review> {
+    check_cancel(stop)?;
     let directory =
         std::path::absolute(directory).context("resolve modular decoder bundle directory")?;
     require_entry(&directory, true)?;
@@ -97,6 +118,7 @@ pub fn verify(directory: &Path) -> Result<VerifiedBundle> {
         "expected a schema 1 typed modular decoder bundle"
     );
     for (name, stamp) in receipt.entries() {
+        check_cancel(stop)?;
         let file = directory.join(name);
         require_entry(&file, false)?;
         ensure!(
@@ -105,7 +127,7 @@ pub fn verify(directory: &Path) -> Result<VerifiedBundle> {
         );
     }
     let inventory = directory.join(INVENTORY);
-    let (observed, verification) = check_sources(
+    let checked = check_sources(
         &directory.join(PROFILE),
         &Sources {
             esi: &directory.join(ESI),
@@ -117,16 +139,21 @@ pub fn verify(directory: &Path) -> Result<VerifiedBundle> {
                 .as_ref()
                 .map(|_| inventory.as_path()),
         },
+        stop,
     )?;
     ensure!(
-        receipt == observed,
+        receipt == checked.receipt,
         "bundle SHA-256 or file length differs from reconstructed evidence"
     );
-    Ok(VerifiedBundle {
-        directory,
-        receipt_sha256: hex::encode(Sha256::digest(raw)),
-        receipt,
-        verification,
+    check_cancel(stop)?;
+    Ok(Review {
+        verified: VerifiedBundle {
+            directory,
+            receipt_sha256: hex::encode(Sha256::digest(raw)),
+            receipt,
+            verification: checked.verification,
+        },
+        profile: checked.profile,
     })
 }
 
@@ -142,11 +169,16 @@ fn paths<'a>(profile: &'a Path, sources: &Sources<'a>) -> impl Iterator<Item = &
     .flatten()
 }
 
-fn check_sources(profile: &Path, sources: &Sources<'_>) -> Result<(Receipt, Verification)> {
+fn check_sources(
+    profile: &Path,
+    sources: &Sources<'_>,
+    stop: Option<&AtomicBool>,
+) -> Result<Checked> {
     for path in paths(profile, sources) {
+        check_cancel(stop)?;
         require_entry(path, false)?;
     }
-    let (saved, verification) = inspect(profile, sources)?;
+    let (saved, verification) = inspect(profile, sources, stop)?;
     verification
         .require_verified()
         .context("verify modular decoder evidence")?;
@@ -174,5 +206,9 @@ fn check_sources(profile: &Path, sources: &Sources<'_>) -> Result<(Receipt, Veri
         run_report: FileStamp::observed(sources.run_report, &source.report_sha256)?,
         module_inventory: inventory,
     };
-    Ok((receipt, verification))
+    Ok(Checked {
+        receipt,
+        verification,
+        profile: saved,
+    })
 }

@@ -3,11 +3,12 @@ use super::{Placement, inventory::PlacementSource, preview_with_slot_counts, pro
 use crate::{
     input_group::read_json,
     model::{Field, Identity, Profile},
+    review::check_cancel,
 };
 use anyhow::{Context, Result};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::path::Path;
+use std::{path::Path, sync::atomic::AtomicBool};
 
 const MAX_PROFILE_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -65,11 +66,17 @@ impl Verification {
 }
 
 pub fn verify(path: &Path, sources: Sources<'_>) -> Result<Verification> {
-    Ok(inspect(path, &sources)?.1)
+    Ok(inspect(path, &sources, None)?.1)
 }
 
-pub(super) fn inspect(path: &Path, sources: &Sources<'_>) -> Result<(Profile, Verification)> {
+pub(super) fn inspect(
+    path: &Path,
+    sources: &Sources<'_>,
+    stop: Option<&AtomicBool>,
+) -> Result<(Profile, Verification)> {
+    check_cancel(stop)?;
     let (saved, raw): (Profile, _) = read_json(path, MAX_PROFILE_BYTES)?;
+    check_cancel(stop)?;
     saved
         .validate()
         .context("validate saved modular decoder profile")?;
@@ -112,7 +119,9 @@ pub(super) fn inspect(path: &Path, sources: &Sources<'_>) -> Result<(Profile, Ve
         );
         return Ok((saved, result));
     }
-    match rebuild(identity, provenance, sources) {
+    let rebuilt = rebuild(identity, provenance, sources, stop);
+    check_cancel(stop)?;
+    match rebuilt {
         Ok(rebuilt) => {
             result.rebuilt = true;
             result.compare_profiles(&saved, provenance, rebuilt)?;
@@ -123,7 +132,13 @@ pub(super) fn inspect(path: &Path, sources: &Sources<'_>) -> Result<(Profile, Ve
     Ok((saved, result))
 }
 
-fn rebuild(identity: &Identity, provenance: &Provenance, sources: &Sources<'_>) -> Result<Profile> {
+fn rebuild(
+    identity: &Identity,
+    provenance: &Provenance,
+    sources: &Sources<'_>,
+    stop: Option<&AtomicBool>,
+) -> Result<Profile> {
+    check_cancel(stop)?;
     let placements: Vec<_> = if provenance
         .module_inventory
         .as_ref()
@@ -146,8 +161,11 @@ fn rebuild(identity: &Identity, provenance: &Provenance, sources: &Sources<'_>) 
         sources.inventory,
         &provenance.slot_counts,
     )?;
+    check_cancel(stop)?;
     preview.compose_expected_layout(sources.request)?;
+    check_cancel(stop)?;
     preview.compare_saved_run(sources.run_report)?;
+    check_cancel(stop)?;
     preview.offline_profile()
 }
 

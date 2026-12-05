@@ -35,24 +35,13 @@ impl Panel {
 
     pub(super) fn controls(&mut self, ui: &mut egui::Ui, enabled: bool) -> Option<Task> {
         ui.label("Open a folder created with bundle-group-replay.");
-        let clicked = ui
-            .add_enabled_ui(enabled, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Bundle folder");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.path)
-                            .hint_text(".local/group-bundle")
-                            .desired_width(320.0),
-                    );
-                    ui.add_enabled(
-                        !self.path.trim().is_empty(),
-                        egui::Button::new("Verify grouped capture"),
-                    )
-                    .clicked()
-                })
-                .inner
-            })
-            .inner;
+        let clicked = super::bundle_folder(
+            ui,
+            &mut self.path,
+            enabled,
+            ".local/group-bundle",
+            "Verify grouped capture",
+        );
         clicked.then(|| {
             self.page = 0;
             self.task()

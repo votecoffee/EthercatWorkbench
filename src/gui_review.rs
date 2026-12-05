@@ -1,4 +1,5 @@
 mod grouped;
+mod modular;
 mod register;
 
 use eframe::egui;
@@ -23,6 +24,7 @@ enum Page {
     Shared,
     Grouped,
     RegisterDecoder,
+    ModularDecoder,
 }
 
 pub struct Panel {
@@ -48,6 +50,7 @@ pub struct Panel {
     shared_report: String,
     grouped: grouped::Panel,
     register: register::Panel,
+    modular: modular::Panel,
 }
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum SharedMapping {
@@ -81,8 +84,32 @@ impl Default for Panel {
             shared_report: String::new(),
             grouped: grouped::Panel::default(),
             register: register::Panel::default(),
+            modular: modular::Panel::default(),
         }
     }
+}
+
+fn bundle_folder(
+    ui: &mut egui::Ui,
+    path: &mut String,
+    enabled: bool,
+    hint: &str,
+    action: &str,
+) -> bool {
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Bundle folder");
+            ui.add(
+                egui::TextEdit::singleline(path)
+                    .hint_text(hint)
+                    .desired_width(320.0),
+            );
+            ui.add_enabled(!path.trim().is_empty(), egui::Button::new(action))
+                .clicked()
+        })
+        .inner
+    })
+    .inner
 }
 
 impl Panel {
@@ -289,6 +316,7 @@ impl Panel {
             ui.selectable_value(&mut self.page, Page::Shared, "Saved input snapshot");
             ui.selectable_value(&mut self.page, Page::Grouped, "Grouped capture");
             ui.selectable_value(&mut self.page, Page::RegisterDecoder, "Register decoder");
+            ui.selectable_value(&mut self.page, Page::ModularDecoder, "Modular decoder");
         });
         ui.separator();
         if self.page == Page::SavedComparison {
@@ -317,6 +345,19 @@ impl Panel {
                 self.controller.completed().map(|job| &job.outcome)
             {
                 register::show(ui, result);
+                self.result_export(ui, enabled);
+            }
+            return;
+        }
+        if self.page == Page::ModularDecoder {
+            let enabled = !self.is_running() && !bus_busy;
+            if let Some(task) = self.modular.controls(ui, enabled) {
+                self.start(task);
+            }
+            if let Some(Outcome::ModularBundle(result)) =
+                self.controller.completed().map(|job| &job.outcome)
+            {
+                self.modular.show(ui, result);
                 self.result_export(ui, enabled);
             }
             return;
@@ -443,6 +484,7 @@ impl Panel {
                 | Task::VerifyBundle { .. }
                 | Task::ReviewGroupBundle { .. }
                 | Task::ReviewRegisterBundle { .. }
+                | Task::ReviewModularBundle { .. }
                 | Task::CompareBundle { .. } => &[],
             };
             ui.collapsing("Inputs used", |ui| {
@@ -492,7 +534,8 @@ impl Panel {
                 | Outcome::VerifiedBundle(_)
                 | Outcome::BundleComparisonResult(_)
                 | Outcome::GroupBundle(_)
-                | Outcome::RegisterBundle(_) => {
+                | Outcome::RegisterBundle(_)
+                | Outcome::ModularBundle(_) => {
                     unreachable!("this outcome has its own review page")
                 }
             }
@@ -1533,6 +1576,7 @@ mod tests {
             Page::Shared,
             Page::Grouped,
             Page::RegisterDecoder,
+            Page::ModularDecoder,
         ] {
             panel.page = page;
             let text = text_from_layout(|ui| panel.draw(ui, false, &Profile::default()));
@@ -1556,6 +1600,10 @@ mod tests {
             assert_eq!(
                 text.contains("Verify register decoder bundle"),
                 page == Page::RegisterDecoder
+            );
+            assert_eq!(
+                text.contains("Verify modular decoder bundle"),
+                page == Page::ModularDecoder
             );
             assert_eq!(panel.pcap_path, "retained.pcap");
             assert_eq!(panel.shared_path, "retained.bin");
@@ -1795,6 +1843,117 @@ mod tests {
             assert!(text.contains(label), "missing {label} in {text}");
         }
         let export = scratch.0.join("register-verification.json");
+        panel.controller.save_new(&export).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&std::fs::read(&export).unwrap()).unwrap(),
+            cli_receipt
+        );
+        assert!(panel.controller.save_new(&export).is_err());
+        panel.start(task);
+        wait_for_saved_job(&mut panel);
+        assert_eq!(panel.controller.state(), State::Failed);
+        assert!(panel.controller.completed().is_none());
+    }
+
+    #[test]
+    fn modular_decoder_review_freezes_saved_fields_and_staged_bytes() {
+        use ethercat_workbench::esi::modular_preview::{
+            audit::Sources, bundle, placement, preview,
+        };
+        let scratch = GroupScratch::create();
+        let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples");
+        let esi = samples.join("virtual-module-pdo-template.esi.xml");
+        let request = samples.join("virtual-module-pdo-expected.json");
+        let report = scratch.0.join("saved-preop.json");
+        let pdos = serde_json::json!({
+            "backend": "authored_fixture",
+            "devices": [{"identity": {"vendor": 0x00ff1000, "product": 16, "revision": 1}}],
+            "pdo_verification": {"readback": {
+                "tx": {"mapping_source": "coe", "sync_managers": [
+                    {"index": 3, "configured_bytes": 7, "pdos": [
+                        {"index": 0x1a00, "entries": [0x60410010, 0x21000201, 7]},
+                        {"index": 0x1a20, "entries": [0x68410010, 0x23000201, 7]},
+                        {"index": 0x1a40, "entries": [0x22000108]}
+                    ]}
+                ]},
+                "rx": {"mapping_source": "coe", "sync_managers": [
+                    {"index": 2, "configured_bytes": 4, "pdos": [
+                        {"index": 0x1600, "entries": [0x60400010]},
+                        {"index": 0x1620, "entries": [0x68400010]}
+                    ]}
+                ]}
+            }}
+        });
+        std::fs::write(&report, serde_json::to_vec_pretty(&pdos).unwrap()).unwrap();
+        let placements = ["0=0x400", "1=0", "2=0x400"].map(|value| placement(value).unwrap());
+        let mut preview = preview(&esi, Some(0), None, &placements).unwrap();
+        preview.compose_expected_layout(&request).unwrap();
+        preview.compare_saved_run(&report).unwrap();
+        let mut profile = preview.offline_profile().unwrap();
+        profile.staged_rx_hex = "3412FEFF".into();
+        let profile_path = scratch.0.join("staged-profile.json");
+        profile.save(&profile_path).unwrap();
+        let source = scratch.0.join("modular-bundle");
+        bundle::create(
+            &profile_path,
+            Sources {
+                esi: &esi,
+                device: Some(0),
+                request: &request,
+                run_report: &report,
+                inventory: None,
+            },
+            &source,
+        )
+        .unwrap();
+        let relocated = scratch.0.join("relocated-modular-bundle");
+        std::fs::create_dir(&relocated).unwrap();
+        for file in std::fs::read_dir(&source).unwrap() {
+            let file = file.unwrap();
+            std::fs::copy(file.path(), relocated.join(file.file_name())).unwrap();
+        }
+        let cli_receipt = serde_json::to_value(bundle::verify(&relocated).unwrap()).unwrap();
+
+        let mut panel = Panel {
+            page: Page::ModularDecoder,
+            ..Default::default()
+        };
+        panel.modular.path = relocated.display().to_string();
+        let task = panel.modular.task();
+        assert!(
+            task.execute(&std::sync::atomic::AtomicBool::new(true))
+                .is_err()
+        );
+        panel.start(task.clone());
+        panel.modular.path = "future-bundle".into();
+        wait_for_saved_job(&mut panel);
+        let completed = panel
+            .controller
+            .completed()
+            .expect("verified modular bundle");
+        assert_eq!(completed.task, task);
+        let Outcome::ModularBundle(result) = &completed.outcome else {
+            panic!("expected a modular bundle result");
+        };
+        assert_eq!(result.profile, profile);
+
+        std::fs::write(relocated.join("profile.json"), b"changed after review").unwrap();
+        let active = Profile::default();
+        let layout = text_from_layout(|ui| panel.draw(ui, false, &active));
+        for label in [
+            "Verified modular decoder bundle",
+            "relocated-modular-bundle",
+            "TxPDO 7 bytes · RxPDO 4 bytes",
+            "Slot 2 Object [1A20/6841:00 @24]",
+            "Manual",
+            "Offline staged RxPDO bytes",
+            "3412FEFF",
+            "Verified source evidence",
+            "saved-preop.json",
+        ] {
+            assert!(layout.contains(label), "missing {label} in {layout}");
+        }
+        let export = scratch.0.join("modular-receipt.json");
         panel.controller.save_new(&export).unwrap();
         assert_eq!(
             serde_json::from_slice::<serde_json::Value>(&std::fs::read(&export).unwrap()).unwrap(),

@@ -1,7 +1,11 @@
 //! Background saved-file review, shared with the desktop without owning any bus state.
 use crate::{
-    benchmark, capture_audit, comparison_bundle, esi::register_pdos::bundle as register_bundle,
-    input_group::bundle as group_bundle, model::Profile, pcap_inspect, shared_memory::reader,
+    benchmark, capture_audit, comparison_bundle,
+    esi::{modular_preview::bundle as modular_bundle, register_pdos::bundle as register_bundle},
+    input_group::bundle as group_bundle,
+    model::Profile,
+    pcap_inspect,
+    shared_memory::reader,
 };
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
@@ -70,6 +74,9 @@ pub enum Task {
     ReviewRegisterBundle {
         directory: PathBuf,
     },
+    ReviewModularBundle {
+        directory: PathBuf,
+    },
     CompareBundle {
         directory: PathBuf,
         expected_receipt_sha256: String,
@@ -89,7 +96,8 @@ impl Task {
             Self::VerifyBundle { directory }
             | Self::CompareBundle { directory, .. }
             | Self::ReviewGroupBundle { directory }
-            | Self::ReviewRegisterBundle { directory } => {
+            | Self::ReviewRegisterBundle { directory }
+            | Self::ReviewModularBundle { directory } => {
                 ensure!(
                     !directory.as_os_str().is_empty(),
                     "enter an evidence bundle folder"
@@ -259,6 +267,9 @@ impl Task {
             Self::ReviewRegisterBundle { directory } => {
                 Outcome::RegisterBundle(Box::new(register_bundle::review(directory, Some(stop))?))
             }
+            Self::ReviewModularBundle { directory } => {
+                Outcome::ModularBundle(Box::new(modular_bundle::review(directory, Some(stop))?))
+            }
             Self::CompareBundle {
                 directory,
                 expected_receipt_sha256,
@@ -285,6 +296,7 @@ pub enum Outcome {
     VerifiedBundle(Box<comparison_bundle::VerifiedBundle>),
     GroupBundle(Box<group_bundle::Review>),
     RegisterBundle(Box<register_bundle::Review>),
+    ModularBundle(Box<modular_bundle::Review>),
     BundleComparisonResult(Box<benchmark::Comparison>),
     Pcap(Box<pcap_inspect::Report>),
 }

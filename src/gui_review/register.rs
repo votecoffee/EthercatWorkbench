@@ -15,24 +15,13 @@ impl Panel {
     }
 
     pub(super) fn controls(&mut self, ui: &mut egui::Ui, enabled: bool) -> Option<Task> {
-        let clicked = ui
-            .add_enabled_ui(enabled, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Bundle folder");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.path)
-                            .hint_text(".local/register-decoder-bundle")
-                            .desired_width(320.0),
-                    );
-                    ui.add_enabled(
-                        !self.path.trim().is_empty(),
-                        egui::Button::new("Verify register decoder bundle"),
-                    )
-                    .clicked()
-                })
-                .inner
-            })
-            .inner;
+        let clicked = super::bundle_folder(
+            ui,
+            &mut self.path,
+            enabled,
+            ".local/register-decoder-bundle",
+            "Verify register decoder bundle",
+        );
         clicked.then(|| self.task())
     }
 }
