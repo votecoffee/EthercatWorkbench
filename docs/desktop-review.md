@@ -118,6 +118,8 @@ Open **Review → Register decoder**, enter the folder created by `bundle-regist
 
 Read the typed fields from the verified profile. Expand **Packed sample and evidence** for the raw bytes, PDO offsets and receipt digest. The displayed values stay tied to the completed verification. Run the check again to review changes on disk. Use **New review JSON → Save new result** to save the same receipt as the CLI.
 
+Choose **Decode saved register payload…** to open the offline decoder with the verified fields and packed bytes already filled in. Paste another image in the same packed layout, or choose **Load saved register payload** to restore the archived sample. This decoder keeps a separate payload draft tied to the completed review.
+
 ## Review a modular decoder bundle
 
 Open **Review → Modular decoder**, enter the folder created by `bundle-modular-decoder`, and choose **Verify modular decoder bundle**. Workbench checks the copied evidence and rebuilds the mapping using the same verifier as `verify-modular-decoder-bundle`. [Create a modular decoder bundle](pdo-selection.md#bundle-a-typed-module-decoder)

@@ -1,6 +1,6 @@
 # Research and handoff brief
 
-Version **0.124.0** opens the offline payload decoder directly from a verified modular bundle. Choose the saved TxPDO or RxPDO mapping and paste a payload or load archived staged RxPDO bytes. Physical qualification remains open. [Desktop modular review](desktop-review.md#review-a-modular-decoder-bundle) · [Verification history](../VERIFICATION.md)
+Version **0.125.0** opens the offline decoder directly from a verified register bundle and preloads the archived packed sample. Physical qualification remains open. [Desktop register review](desktop-review.md#review-a-register-decoder-bundle) · [Verification history](../VERIFICATION.md)
 
 ## Decisions to retain
 

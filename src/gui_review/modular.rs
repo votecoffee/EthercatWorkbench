@@ -148,21 +148,13 @@ impl Panel {
                 }
             }
         });
-        decode.then(|| BundleDecoder {
-            directory: result.verified.directory.clone(),
-            fields: fields.clone(),
-            bytes: if self.rx {
-                profile.rx_bytes
-            } else {
-                profile.tx_bytes
-            },
-            rx: self.rx,
-            staged_hex: if self.rx {
-                profile.staged_rx_hex.clone()
-            } else {
-                String::new()
-            },
-            hex: String::new(),
+        decode.then(|| {
+            let mut handoff = BundleDecoder::new(&result.verified.directory, profile, self.rx);
+            if self.rx && !profile.staged_rx_hex.is_empty() {
+                handoff.saved_payload =
+                    Some(("Load staged RxPDO bytes", profile.staged_rx_hex.clone()));
+            }
+            handoff
         })
     }
 }

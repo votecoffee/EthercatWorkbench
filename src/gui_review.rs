@@ -32,8 +32,29 @@ pub(super) struct BundleDecoder {
     pub fields: Vec<Field>,
     pub bytes: usize,
     pub rx: bool,
-    pub staged_hex: String,
+    pub saved_payload: Option<(&'static str, String)>,
     pub hex: String,
+}
+
+impl BundleDecoder {
+    fn new(directory: &Path, profile: &Profile, rx: bool) -> Self {
+        Self {
+            directory: directory.to_path_buf(),
+            fields: if rx {
+                profile.rx.clone()
+            } else {
+                profile.tx.clone()
+            },
+            bytes: if rx {
+                profile.rx_bytes
+            } else {
+                profile.tx_bytes
+            },
+            rx,
+            saved_payload: None,
+            hex: String::new(),
+        }
+    }
 }
 
 pub struct Panel {
@@ -358,8 +379,9 @@ impl Panel {
             if let Some(Outcome::RegisterBundle(result)) =
                 self.controller.completed().map(|job| &job.outcome)
             {
-                register::show(ui, result);
+                let decoder = register::show(ui, result, enabled);
                 self.result_export(ui, enabled);
+                return decoder;
             }
             return None;
         }
@@ -1865,10 +1887,41 @@ mod tests {
             cli_receipt
         );
         assert!(panel.controller.save_new(&export).is_err());
-        panel.start(task);
-        wait_for_saved_job(&mut panel);
-        assert_eq!(panel.controller.state(), State::Failed);
-        assert!(panel.controller.completed().is_none());
+
+        let mut app = crate::gui_workspace::tests::app();
+        app.review = panel;
+        app.tab = crate::Tab::Review;
+        app.offline_hex = "AD DE".into();
+        let ctx = egui::Context::default();
+        crate::gui_workspace::tests::click(&mut app, &ctx, "Decode saved register payload…");
+        let launched = app
+            .bundle_decoder
+            .as_mut()
+            .expect("verified register decoder");
+        assert!(!launched.rx);
+        assert_eq!((&launched.fields, launched.bytes), (&decoder.tx, 7));
+        assert_eq!(launched.directory, relocated);
+        assert_eq!(launched.hex, "2CBA0400001122");
+
+        let size = egui::vec2(1100.0, 840.0);
+        let text = crate::gui_workspace::tests::draw(&mut app, &ctx, size, vec![]);
+        assert!(text.iter().any(|(label, _)| label.ends_with("  8721")));
+        app.bundle_decoder.as_mut().unwrap().hex = "00".into();
+        let text = crate::gui_workspace::tests::draw(&mut app, &ctx, size, vec![]);
+        assert!(
+            text.iter()
+                .any(|(label, _)| label == "Expected 7 bytes, got 1")
+        );
+        crate::gui_workspace::tests::click(&mut app, &ctx, "Load saved register payload");
+        assert_eq!(app.bundle_decoder.as_ref().unwrap().hex, "2CBA0400001122");
+        assert_eq!(app.profile, original_profile);
+        assert_eq!(app.offline_hex, "AD DE");
+
+        app.review.start(task);
+        wait_for_saved_job(&mut app.review);
+        assert_eq!(app.review.controller.state(), State::Failed);
+        assert!(app.review.controller.completed().is_none());
+        assert_eq!(app.bundle_decoder.as_ref().unwrap().fields, decoder.tx);
     }
 
     #[test]
@@ -2002,7 +2055,7 @@ mod tests {
         crate::gui_workspace::tests::click(&mut app, &ctx, "TxPDO fields");
         crate::gui_workspace::tests::click(&mut app, &ctx, "Decode payload…");
         let decoder = app.bundle_decoder.as_mut().expect("verified TxPDO decoder");
-        assert!(!decoder.rx && decoder.staged_hex.is_empty());
+        assert!(!decoder.rx && decoder.saved_payload.is_none());
         assert_eq!((&decoder.fields, decoder.bytes), (&profile.tx, 7));
         decoder.hex = "EF BE".into();
         let text = crate::gui_workspace::tests::draw(&mut app, &ctx, size, vec![]);

@@ -1,3 +1,4 @@
+use super::BundleDecoder;
 use eframe::egui;
 use ethercat_workbench::{esi::register_pdos::bundle::Review, model::payload_hex, review::Task};
 use std::path::PathBuf;
@@ -26,17 +27,18 @@ impl Panel {
     }
 }
 
-pub(super) fn show(ui: &mut egui::Ui, result: &Review) {
+pub(super) fn show(ui: &mut egui::Ui, result: &Review, enabled: bool) -> Option<BundleDecoder> {
     ui.separator();
     ui.strong("Verified register decoder bundle");
     ui.label(result.verified.directory.display().to_string());
-    let Some(decoder) = &result.profile.register_decoder else {
-        return;
-    };
+    let decoder = result.profile.register_decoder.as_ref()?;
     ui.label(format!(
         "Saved register data · station {:#06x} · {} bytes",
         decoder.station_address, result.profile.tx_bytes
     ));
+    let open = ui
+        .add_enabled(enabled, egui::Button::new("Decode saved register payload…"))
+        .clicked();
     if let Ok(data) = payload_hex(&decoder.packed_hex) {
         egui::Grid::new("saved_register_fields")
             .striped(true)
@@ -77,4 +79,10 @@ pub(super) fn show(ui: &mut egui::Ui, result: &Review) {
             ));
         }
     });
+    open.then(|| {
+        let mut handoff = BundleDecoder::new(&result.verified.directory, &result.profile, false);
+        handoff.hex.clone_from(&decoder.packed_hex);
+        handoff.saved_payload = Some(("Load saved register payload", decoder.packed_hex.clone()));
+        handoff
+    })
 }

@@ -1129,3 +1129,11 @@ The headless desktop test verifies a relocated bundle, changes its on-disk profi
 The test checks that the commissioning profile and its existing input-decoder draft are preserved. Rechecking the edited bundle fails while the open decoder retains its earlier verified fields. The workflow uses the standard offline field decoder and the headless egui harness.
 
 Formatting, locked Clippy, all 198 Rust tests, the locked Windows x64 build and the full headless regression passed. The CLI also reopened a bundle created by the v0.123.0 portable build. The synthetic 1 ms deadline and relative cases recorded 1649 and 769 missed deadlines. Native desktop interaction, physical SAFEOP input and the GUI-plus-logger benchmark remain pending.
+
+## Version 0.125.0 offline decoding from a verified register bundle (2026-12-05)
+
+The headless desktop fixture opens a relocated two-PDO register bundle from Review, using the profile and packed bytes frozen at verification. The offline decoder starts with 2CBA0400001122 and displays the saved AL middle word as 8721. It rejects a one-byte replacement image and restores the saved sample on request.
+
+The test changes the archived profile after verification and checks that the completed review and open decoder keep the earlier mapping. It verifies that the active profile and its input-decoder draft are preserved. The existing modular decoder test also passes through the shared payload dialog.
+
+Formatting, locked Clippy, all 198 Rust tests, the locked Windows x64 build passed. Initial headless attempts stopped at the shared-memory helper timeout and MQTT shutdown assertion. The affected fixtures passed in isolation and the full retry passed. The CLI also reopened a register bundle created by the v0.124.0 portable build. The synthetic 1 ms deadline and relative cases recorded 14 and 334 missed deadlines. Native desktop interaction, physical SAFEOP input and the GUI-plus-logger benchmark remain pending.

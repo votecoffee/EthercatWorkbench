@@ -416,10 +416,10 @@ impl App {
                             "Verified {direction} mapping · {} bytes",
                             bundle.bytes
                         ));
-                        if !bundle.staged_hex.is_empty()
-                            && ui.button("Load staged RxPDO bytes").clicked()
+                        if let Some((label, hex)) = &bundle.saved_payload
+                            && ui.button(*label).clicked()
                         {
-                            bundle.hex.clone_from(&bundle.staged_hex);
+                            bundle.hex.clone_from(hex);
                         }
                         payload_editor(
                             ui,
