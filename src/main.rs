@@ -107,6 +107,7 @@ struct App {
     profiles_open: bool,
     connect_open: bool,
     decoder_open: bool,
+    bundle_decoder: Option<gui_review::BundleDecoder>,
 }
 
 impl App {
@@ -152,6 +153,7 @@ impl App {
             profiles_open: false,
             connect_open: false,
             decoder_open: false,
+            bundle_decoder: None,
         };
         if let Some(path) = args.profile {
             app.profile_editor.load_path = path.to_string_lossy().into_owned();

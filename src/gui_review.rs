@@ -7,7 +7,7 @@ use ethercat_workbench::{
     benchmark::Comparison,
     capture_audit::Audit,
     comparison_files::{Report as SourceCheck, Status as FileStatus},
-    model::Profile,
+    model::{Field, Profile},
     pcap_inspect,
     review::{Controller, Input, Outcome, SharedDecoding, State, Task},
     shared_memory::reader,
@@ -25,6 +25,15 @@ enum Page {
     Grouped,
     RegisterDecoder,
     ModularDecoder,
+}
+
+pub(super) struct BundleDecoder {
+    pub directory: PathBuf,
+    pub fields: Vec<Field>,
+    pub bytes: usize,
+    pub rx: bool,
+    pub staged_hex: String,
+    pub hex: String,
 }
 
 pub struct Panel {
@@ -287,7 +296,12 @@ impl Panel {
         Ok(task)
     }
 
-    pub fn draw(&mut self, ui: &mut egui::Ui, bus_busy: bool, profile: &Profile) {
+    pub(super) fn draw(
+        &mut self,
+        ui: &mut egui::Ui,
+        bus_busy: bool,
+        profile: &Profile,
+    ) -> Option<BundleDecoder> {
         ui.label("Review saved captures, reports and input snapshots.");
         if bus_busy {
             ui.label("Stop the active bus or discovery job, or wait for host metadata work, before starting a file review.");
@@ -321,7 +335,7 @@ impl Panel {
         ui.separator();
         if self.page == Page::SavedComparison {
             self.saved_comparison_controls(ui, !self.is_running() && !bus_busy);
-            return;
+            return None;
         }
         if self.page == Page::Grouped {
             let enabled = !self.is_running() && !bus_busy;
@@ -334,7 +348,7 @@ impl Panel {
                 self.grouped.show(ui, result);
                 self.result_export(ui, enabled);
             }
-            return;
+            return None;
         }
         if self.page == Page::RegisterDecoder {
             let enabled = !self.is_running() && !bus_busy;
@@ -347,7 +361,7 @@ impl Panel {
                 register::show(ui, result);
                 self.result_export(ui, enabled);
             }
-            return;
+            return None;
         }
         if self.page == Page::ModularDecoder {
             let enabled = !self.is_running() && !bus_busy;
@@ -357,10 +371,11 @@ impl Panel {
             if let Some(Outcome::ModularBundle(result)) =
                 self.controller.completed().map(|job| &job.outcome)
             {
-                self.modular.show(ui, result);
+                let decoder = self.modular.show(ui, result, enabled);
                 self.result_export(ui, enabled);
+                return decoder;
             }
-            return;
+            return None;
         }
         if self.page == Page::Pcap {
             ui.strong("Inspect a saved Ethernet PCAP");
@@ -555,6 +570,7 @@ impl Panel {
         if let Some(input) = add_trial {
             self.add_capture_trial(input);
         }
+        None
     }
 
     fn result_export(&mut self, ui: &mut egui::Ui, enabled: bool) {
@@ -1960,10 +1976,56 @@ mod tests {
             cli_receipt
         );
         assert!(panel.controller.save_new(&export).is_err());
-        panel.start(task);
-        wait_for_saved_job(&mut panel);
-        assert_eq!(panel.controller.state(), State::Failed);
-        assert!(panel.controller.completed().is_none());
+
+        let mut app = crate::gui_workspace::tests::app();
+        app.review = panel;
+        app.tab = crate::Tab::Review;
+        app.offline_hex = "AD DE".into();
+        let ctx = egui::Context::default();
+        crate::gui_workspace::tests::click(&mut app, &ctx, "RxPDO fields");
+        crate::gui_workspace::tests::click(&mut app, &ctx, "Decode payload…");
+        let decoder = app.bundle_decoder.as_ref().expect("verified RxPDO decoder");
+        assert!(decoder.rx && decoder.hex.is_empty());
+        assert_eq!((&decoder.fields, decoder.bytes), (&profile.rx, 4));
+        crate::gui_workspace::tests::click(&mut app, &ctx, "Load staged RxPDO bytes");
+        assert_eq!(app.bundle_decoder.as_ref().unwrap().hex, "3412FEFF");
+        let size = egui::vec2(1100.0, 840.0);
+        let text = crate::gui_workspace::tests::draw(&mut app, &ctx, size, vec![]);
+        assert!(
+            text.iter()
+                .any(|(label, _)| label == "Verified RxPDO mapping · 4 bytes")
+        );
+        assert!(text.iter().any(|(label, _)| label.ends_with("  4660")));
+        assert!(text.iter().any(|(label, _)| label.ends_with("  -2")));
+
+        app.decoder_open = false;
+        crate::gui_workspace::tests::click(&mut app, &ctx, "TxPDO fields");
+        crate::gui_workspace::tests::click(&mut app, &ctx, "Decode payload…");
+        let decoder = app.bundle_decoder.as_mut().expect("verified TxPDO decoder");
+        assert!(!decoder.rx && decoder.staged_hex.is_empty());
+        assert_eq!((&decoder.fields, decoder.bytes), (&profile.tx, 7));
+        decoder.hex = "EF BE".into();
+        let text = crate::gui_workspace::tests::draw(&mut app, &ctx, size, vec![]);
+        assert!(
+            text.iter()
+                .any(|(label, _)| label == "Expected 7 bytes, got 2")
+        );
+        assert!(
+            !text
+                .iter()
+                .any(|(label, _)| label == "Load staged RxPDO bytes")
+        );
+        app.bundle_decoder.as_mut().unwrap().hex = "34 12 01 CD AB FE A5".into();
+        let text = crate::gui_workspace::tests::draw(&mut app, &ctx, size, vec![]);
+        assert!(text.iter().any(|(label, _)| label.ends_with("  -21555")));
+        assert_eq!(app.profile, active);
+        assert_eq!(app.offline_hex, "AD DE");
+
+        app.review.start(task);
+        wait_for_saved_job(&mut app.review);
+        assert_eq!(app.review.controller.state(), State::Failed);
+        assert!(app.review.controller.completed().is_none());
+        assert_eq!(app.bundle_decoder.as_ref().unwrap().fields, profile.tx);
     }
 
     #[test]
@@ -2238,7 +2300,7 @@ mod tests {
     }
 
     // Pure egui layout: no native window, desktop input, screenshot or GPU.
-    fn text_from_layout(mut draw: impl FnMut(&mut egui::Ui)) -> String {
+    fn text_from_layout<T>(mut draw: impl FnMut(&mut egui::Ui) -> T) -> String {
         let ctx = egui::Context::default();
         ctx.memory_mut(|memory| memory.set_everything_is_visible(true));
         let output = ctx.run(

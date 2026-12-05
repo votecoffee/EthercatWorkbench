@@ -124,6 +124,8 @@ Open **Review → Modular decoder**, enter the folder created by `bundle-modular
 
 Choose **TxPDO fields** or **RxPDO fields** to see each mapping's start bit, width, type and source. Expand **Offline staged RxPDO bytes** to inspect any stored output bytes. **Verified source evidence** shows the receipt digest, saved run and inventory. The display stays tied to the completed verification. Run the check again to see edits on disk. Use **New review JSON → Save new result** to save the CLI-compatible receipt.
 
+Choose a PDO direction and select **Decode payload…** to open the offline decoder with that verified mapping. Paste a complete hex image in the selected direction. For RxPDO, choose **Load staged RxPDO bytes** when the bundle includes an output image. The decoder keeps its own payload draft and the mapping from the completed review. The **Inputs → Offline decoder…** workflow keeps its current profile and payload draft.
+
 ## Worker, cancellation and export
 
 One background review worker runs at a time for report/CSV analysis, saved comparison viewing, PCAP inspection, saved shared-input review, grouped bundle verification and register or modular decoder bundle verification. New bus, discovery and review starts are disabled while it is running; review starts and exports are disabled while a bus or discovery job is active. File analysis runs outside the UI, cyclic I/O and CSV writer threads. Status updates are polled without waiting on an unfinished worker.

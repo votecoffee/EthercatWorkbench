@@ -1,6 +1,22 @@
 //! Focused workflows shared in shape with EthernetIP Workbench; no acquisition work here.
 use super::*;
 
+fn payload_editor(
+    ui: &mut egui::Ui,
+    hex: &mut String,
+    bytes: usize,
+    fields: &[Field],
+    direction: &str,
+) {
+    ui.add(
+        egui::TextEdit::multiline(hex)
+            .hint_text(format!("Paste {direction} hex bytes"))
+            .desired_rows(3)
+            .desired_width(f32::INFINITY),
+    );
+    decode(ui, hex, bytes, fields);
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) enum Tab {
     #[default]
@@ -69,6 +85,7 @@ impl App {
         self.connect_open = true;
         self.profiles_open = false;
         self.decoder_open = false;
+        self.bundle_decoder = None;
     }
 
     fn stop_control(&mut self, ui: &mut egui::Ui) {
@@ -239,7 +256,12 @@ impl App {
                     }
                     Tab::Review => {
                         ui.heading("Saved capture review");
-                        self.review.draw(ui, self.session.is_some() || self.scan.is_some() || self.host_check.is_running(), &self.profile);
+                        if let Some(decoder) = self.review.draw(
+                            ui, self.session.is_some() || self.scan.is_some() || self.host_check.is_running(), &self.profile,
+                        ) {
+                            self.bundle_decoder = Some(decoder);
+                            self.decoder_open = true;
+                        }
                     }
                 }
                 if matches!(self.tab, Tab::Device | Tab::Mappings | Tab::Outputs | Tab::Logging | Tab::Integration)
@@ -261,6 +283,7 @@ impl App {
         ui.heading("Live inputs");
         ui.horizontal_wrapped(|ui| {
             if ui.button("Offline decoder…").clicked() {
+                self.bundle_decoder = None;
                 self.decoder_open = true;
             }
             if ui.button("Edit input mappings").clicked() {
@@ -386,6 +409,27 @@ impl App {
                 .open(&mut open)
                 .default_width(560.0)
                 .show(ctx, |ui| {
+                    if let Some(bundle) = &mut self.bundle_decoder {
+                        let direction = if bundle.rx { "RxPDO" } else { "TxPDO" };
+                        ui.label(bundle.directory.display().to_string());
+                        ui.label(format!(
+                            "Verified {direction} mapping · {} bytes",
+                            bundle.bytes
+                        ));
+                        if !bundle.staged_hex.is_empty()
+                            && ui.button("Load staged RxPDO bytes").clicked()
+                        {
+                            bundle.hex.clone_from(&bundle.staged_hex);
+                        }
+                        payload_editor(
+                            ui,
+                            &mut bundle.hex,
+                            bundle.bytes,
+                            &bundle.fields,
+                            direction,
+                        );
+                        return;
+                    }
                     ui.label(format!(
                         "Current input mapping · {} bytes. Pasted bytes never reach the bus.",
                         self.profile.tx_bytes
@@ -406,20 +450,18 @@ impl App {
                     {
                         self.offline_hex.clone_from(&decoder.packed_hex);
                     }
-                    ui.add(
-                        egui::TextEdit::multiline(&mut self.offline_hex)
-                            .hint_text("Paste TxPDO hex bytes")
-                            .desired_rows(3)
-                            .desired_width(f32::INFINITY),
-                    );
-                    decode(
+                    payload_editor(
                         ui,
-                        &self.offline_hex,
+                        &mut self.offline_hex,
                         self.profile.tx_bytes,
                         &self.profile.tx,
+                        "TxPDO",
                     );
                 });
             self.decoder_open = open;
+            if !open {
+                self.bundle_decoder = None;
+            }
         }
         if self.connect_open {
             let response = egui::Modal::new(egui::Id::new("connect_review")).show(ctx, |ui| {
@@ -479,15 +521,15 @@ impl App {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn app() -> App {
+    pub(crate) fn app() -> App {
         App::new(Args::parse_from(["ethercat-workbench"]))
     }
 
     // Pure egui frames and events; no native window, GPU, screenshot or desktop input.
-    fn draw(
+    pub(crate) fn draw(
         app: &mut App,
         ctx: &egui::Context,
         size: egui::Vec2,
@@ -522,7 +564,7 @@ mod tests {
         text
     }
 
-    fn click(app: &mut App, ctx: &egui::Context, label: &str) {
+    pub(crate) fn click(app: &mut App, ctx: &egui::Context, label: &str) {
         click_at_size(app, ctx, label, egui::vec2(1100.0, 840.0));
     }
 

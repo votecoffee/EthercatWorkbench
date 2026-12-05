@@ -1,3 +1,4 @@
+use super::BundleDecoder;
 use eframe::egui;
 use ethercat_workbench::{
     esi::modular_preview::{bundle::Review, inventory::PlacementSource},
@@ -36,7 +37,12 @@ impl Panel {
         })
     }
 
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, result: &Review) {
+    pub(super) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        result: &Review,
+        enabled: bool,
+    ) -> Option<BundleDecoder> {
         let profile = &result.profile;
         ui.separator();
         ui.strong("Verified modular decoder bundle");
@@ -57,6 +63,12 @@ impl Panel {
             self.page = 0;
         }
         let fields = if self.rx { &profile.rx } else { &profile.tx };
+        let decode = ui
+            .add_enabled(
+                enabled && !fields.is_empty(),
+                egui::Button::new("Decode payload…"),
+            )
+            .clicked();
         if fields.is_empty() {
             ui.label("No mapped fields in this saved direction.");
         } else {
@@ -136,5 +148,21 @@ impl Panel {
                 }
             }
         });
+        decode.then(|| BundleDecoder {
+            directory: result.verified.directory.clone(),
+            fields: fields.clone(),
+            bytes: if self.rx {
+                profile.rx_bytes
+            } else {
+                profile.tx_bytes
+            },
+            rx: self.rx,
+            staged_hex: if self.rx {
+                profile.staged_rx_hex.clone()
+            } else {
+                String::new()
+            },
+            hex: String::new(),
+        })
     }
 }

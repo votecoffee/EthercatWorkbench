@@ -1121,3 +1121,11 @@ A headless desktop test builds a typed modular decoder bundle using an authored 
 The test checks cancellation before reading, schema equality with the CLI verification receipt and protection of an existing export path. The page isolation check covers the new Modular decoder controls. The Windows client build and the layout checks use no native desktop interaction.
 
 Formatting, locked Clippy, all 198 Rust tests, the locked Windows x64 build, the focused CLI checks and the full headless regression passed. The CLI reopened a bundle created and verified by the v0.122.0 portable build. The synthetic 1 ms deadline and relative cases recorded 75 and 12 missed deadlines. Physical SAFEOP input and the GUI-plus-logger benchmark remain pending.
+
+## Version 0.124.0 offline decoding from a verified modular bundle (2026-12-05)
+
+The headless desktop test verifies a relocated bundle, changes its on-disk profile and opens the offline decoder from the completed review. The RxPDO mapping starts with an empty payload draft. Loading the archived 3412FEFF bytes displays 4660 and -2 at the saved field positions. The TxPDO mapping rejects a two-byte payload and decodes the signed value -21555 from the complete seven-byte sample.
+
+The test checks that the commissioning profile and its existing input-decoder draft are preserved. Rechecking the edited bundle fails while the open decoder retains its earlier verified fields. The workflow uses the standard offline field decoder and the headless egui harness.
+
+Formatting, locked Clippy, all 198 Rust tests, the locked Windows x64 build and the full headless regression passed. The CLI also reopened a bundle created by the v0.123.0 portable build. The synthetic 1 ms deadline and relative cases recorded 1649 and 769 missed deadlines. Native desktop interaction, physical SAFEOP input and the GUI-plus-logger benchmark remain pending.
