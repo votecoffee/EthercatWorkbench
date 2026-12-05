@@ -172,6 +172,17 @@ Use `verify-modular-decoder` to rebuild a typed profile against the original evi
 
 The command checks SHA-256 for the ESI, layout request, run report and any inventory. It checks field order, types, transforms and slot provenance against the reconstruction. You can move or rename the source files if their bytes are intact. The same mapping can still verify after offline RxPDO staging or changes to logging selections. Check `verified` and `issues` in the JSON receipt. A mismatch returns a failing exit status. Supply a fresh path for `--out`.
 
+### Bundle a typed module decoder
+
+Use a fresh directory to keep the profile with the ESI, assignment request, run report and any inventory recorded in the profile. The bundle command checks the same source and field comparisons as `verify-modular-decoder` before copying the files.
+
+```powershell
+.\ethercat-workbench-cli.exe bundle-modular-decoder .local/module-typed-decoder.json --esi samples/virtual-module-pdo-template.esi.xml --expect-layout samples/virtual-module-pdo-expected.json --run-report .local/module-readback.json --module-inventory .local/module-inventory.json --out .local/module-decoder-bundle
+.\ethercat-workbench-cli.exe verify-modular-decoder-bundle .local/module-decoder-bundle --out .local/module-bundle-check.json
+```
+
+Move or copy the complete directory to reopen it elsewhere. Workbench reads the fixed filenames inside it, checks their lengths and SHA-256 digests, and rebuilds the decoder from the copied evidence. The bundle writes `bundle.json` when copying completes. Verification requires this receipt. Open the archived `profile.json` with the standard offline decoder after verification. The bundle preserves any staged RxPDO bytes as saved.
+
 ## Review virtual TxPDOs backed by ESC registers
 
 Run `preview-register-pdos` with an ESI and an exact identity or device index. The review lists device-level virtual TxPDOs with declared entries. The supported geometry uses a virtual `Inputs` SyncManager with an explicit `StartAddress` and one default PDO. Without a manual start bit, each entry must describe consecutive nonzero ESC register addresses, beginning at that start, with zero or omitted subindex and a whole-byte bit length. The entire range must stay within `0x0000–0x0EFF`. Unsupported geometry stays visible with the reason and the original declarations. [ETG.2000, Tables 29 and 81](https://jianwei.fun/wp-content/uploads/2023/11/ETG2000_S_R_V1i0i7_EtherCATSlaveInformationSpecification.pdf)

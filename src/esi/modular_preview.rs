@@ -1,5 +1,6 @@
 //! Resolve PDO template indexes for ESI slot placements.
 pub mod audit;
+pub mod bundle;
 mod decode;
 mod expected;
 pub mod inventory;

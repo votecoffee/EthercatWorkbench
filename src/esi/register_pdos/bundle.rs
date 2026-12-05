@@ -1,7 +1,7 @@
 //! Preserve and recheck the original evidence for an offline register decoder.
 use super::{LayoutSource, LogicalSource, audit::SavedProfile, preview_with_layout};
 use crate::{
-    comparison_bundle::{copy_checked, json_bytes, require_entry, write_new},
+    comparison_bundle::{FileStamp as Stamp, copy_checked, json_bytes, require_entry, write_new},
     input_group::read_json,
     model::Profile,
     review::check_cancel,
@@ -43,24 +43,6 @@ impl<'a> Sources<'a> {
         ]
         .into_iter()
         .flatten()
-    }
-}
-
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-struct Stamp {
-    bytes: u64,
-    sha256: String,
-}
-
-impl Stamp {
-    fn observed(file: &Path, sha256: &str) -> Result<Self> {
-        Ok(Self {
-            bytes: fs::metadata(file)
-                .with_context(|| format!("inspect {}", file.display()))?
-                .len(),
-            sha256: sha256.into(),
-        })
     }
 }
 

@@ -442,6 +442,24 @@ fn path_text(path: &Path) -> Result<String> {
         .to_owned())
 }
 
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FileStamp {
+    pub(crate) bytes: u64,
+    pub(crate) sha256: String,
+}
+
+impl FileStamp {
+    pub(crate) fn observed(file: &Path, sha256: &str) -> Result<Self> {
+        Ok(Self {
+            bytes: fs::metadata(file)
+                .with_context(|| format!("inspect {}", file.display()))?
+                .len(),
+            sha256: sha256.to_ascii_lowercase(),
+        })
+    }
+}
+
 pub(crate) fn copy_checked(
     source: &Path,
     dest: &Path,

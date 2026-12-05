@@ -2717,6 +2717,76 @@ def verify_virtual_module_pdo_templates(cli, destination, sample=None, request=N
     audit_profile(manual_path, "extra-inventory", "inventory_source")
 
 
+    def bundle_args(profile, **overrides):
+        args = audit_args(profile, **overrides)
+        args[0] = "bundle-modular-decoder"
+        return args
+
+    bundle = destination / "modular-decoder-bundle"
+    bundle_command = bundle_args(staged_path, **renamed, device="0")
+    manifest = cli_call(cli, *bundle_command, "--out", bundle)
+    assert manifest == json.loads((bundle / "bundle.json").read_bytes())
+    assert manifest["scope"] == "saved_typed_modular_decoder_bundle" and manifest["device_index"] == 0
+    entries = {
+        "profile": ("profile.json", staged_path),
+        "esi": ("device.esi.xml", renamed["esi"]),
+        "layout_request": ("expected-layout.json", renamed["expect-layout"]),
+        "run_report": ("run-report.json", renamed["run-report"]),
+        "module_inventory": ("module-inventory.json", renamed["module-inventory"]),
+    }
+    expected_files = {"bundle.json"} | {name for name, _ in entries.values()}
+    assert {p.name for p in bundle.iterdir()} == expected_files
+    for key, (name, source) in entries.items():
+        raw = source.read_bytes()
+        assert (bundle / name).read_bytes() == raw
+        assert manifest[key] == {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    original = {p.name: p.read_bytes() for p in bundle.iterdir()}
+    cli_call(cli, *bundle_command, "--out", bundle, success=False)
+    assert original == {p.name: p.read_bytes() for p in bundle.iterdir()}
+
+    destination_copy = destination / "relocated-modular-bundle"
+    destination_copy.mkdir()
+    for name, raw in original.items():
+        (destination_copy / name).write_bytes(raw)
+    reopened_receipt = destination / "reopened-modular.json"
+    reopened = cli_call(cli, "verify-modular-decoder-bundle", destination_copy, "--out", reopened_receipt)
+    assert reopened == json.loads(reopened_receipt.read_bytes())
+    assert reopened["receipt"] == manifest
+    assert reopened["receipt_sha256"] == hashlib.sha256(original["bundle.json"]).hexdigest()
+    assert reopened["verification"]["rebuilt"] and reopened["verification"]["verified"]
+    assert Path(reopened["directory"]) == destination_copy.resolve()
+    assert cli_call(cli, "validate", destination_copy / "profile.json")["staged_rx_hex"] == "3412FEFF"
+    cli_call(cli, "verify-modular-decoder-bundle", destination_copy, "--out", reopened_receipt, success=False)
+    assert reopened == json.loads(reopened_receipt.read_bytes())
+
+    incomplete = destination / "incomplete-modular-bundle"
+    incomplete.mkdir()
+    (incomplete / "profile.json").write_bytes(original["profile.json"])
+    assert "bundle.json" in cli_call(cli, "verify-modular-decoder-bundle", incomplete, success=False)
+
+    changed_profile = original["profile.json"].replace(b'"3412FEFF"', b'"3412FE00"')
+    assert changed_profile != original["profile.json"] and len(changed_profile) == len(original["profile.json"])
+    profile_copy = destination_copy / "profile.json"
+    profile_copy.write_bytes(changed_profile)
+    assert "bundle SHA-256" in cli_call(cli, "verify-modular-decoder-bundle", destination_copy, success=False)
+
+    changed_profile = coordinated.read_bytes()
+    profile_copy.write_bytes(changed_profile)
+    rewritten = manifest | {"profile": {
+        "sha256": hashlib.sha256(changed_profile).hexdigest(), "bytes": len(changed_profile),
+    }}
+    (destination_copy / "bundle.json").write_bytes(json.dumps(rewritten).encode("utf-8"))
+    assert "modular_provenance" in cli_call(cli, "verify-modular-decoder-bundle", destination_copy, success=False)
+    denied = destination / "unverified-modular-bundle"
+    cli_call(cli, *bundle_args(coordinated), "--out", denied, success=False)
+    assert not denied.exists()
+
+    manual_bundle = destination / "manual-modular-bundle"
+    manual_manifest = cli_call(cli, *bundle_args(manual_path, **{"module-inventory": None}), "--out", manual_bundle)
+    assert manual_manifest["module_inventory"] is None and not (manual_bundle / "module-inventory.json").exists()
+    assert cli_call(cli, "verify-modular-decoder-bundle", manual_bundle)["verification"]["verified"]
+
+
 def verify_dynamic_pdo_readback(cli, destination, sample=None):
     """Keep CoE declarations, observed runtime descriptors and ESI hints separate."""
     sample = ROOT / "samples/dynamic-pdo.esi.xml" if sample is None else sample

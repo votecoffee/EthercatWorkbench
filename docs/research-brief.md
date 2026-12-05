@@ -1,6 +1,6 @@
 # Research and handoff brief
 
-Version **0.121.0** reconstructs saved typed virtual module decoders and checks their source hashes, slot provenance and field definitions. Physical qualification remains open. [Modular decoder verification](pdo-selection.md#verify-a-saved-typed-module-decoder) · [Verification history](../VERIFICATION.md)
+Version **0.122.0** archives a verified typed virtual module decoder with its original evidence and reconstructs it after relocation. Physical qualification remains open. [Modular decoder bundles](pdo-selection.md#bundle-a-typed-module-decoder) · [Verification history](../VERIFICATION.md)
 
 ## Decisions to retain
 

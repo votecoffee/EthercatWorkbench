@@ -57,6 +57,34 @@ impl ModularSelection {
     }
 }
 
+#[derive(Args)]
+#[group(skip)]
+struct ModularEvidence {
+    #[arg(long)]
+    esi: PathBuf,
+    /// Guard the exact profile identity at a zero-based ESI entry.
+    #[arg(long)]
+    device: Option<usize>,
+    #[arg(long)]
+    expect_layout: PathBuf,
+    #[arg(long)]
+    run_report: PathBuf,
+    #[arg(long)]
+    module_inventory: Option<PathBuf>,
+}
+
+impl ModularEvidence {
+    fn sources(&self) -> esi::modular_preview::audit::Sources<'_> {
+        esi::modular_preview::audit::Sources {
+            esi: &self.esi,
+            device: self.device,
+            request: &self.expect_layout,
+            run_report: &self.run_report,
+            inventory: self.module_inventory.as_deref(),
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Inspect Windows Npcap host files, service and policy without opening a NIC.
@@ -413,17 +441,24 @@ enum Command {
     /// Rebuild a saved typed modular decoder from its original evidence.
     VerifyModularDecoder {
         profile: PathBuf,
+        #[command(flatten)]
+        evidence: ModularEvidence,
         #[arg(long)]
-        esi: PathBuf,
-        /// Guard the exact profile identity at a zero-based ESI entry.
+        out: Option<PathBuf>,
+    },
+    /// Archive a typed modular decoder with its verified original evidence.
+    BundleModularDecoder {
+        profile: PathBuf,
+        #[command(flatten)]
+        evidence: ModularEvidence,
+        /// New bundle directory.
         #[arg(long)]
-        device: Option<usize>,
-        #[arg(long)]
-        expect_layout: PathBuf,
-        #[arg(long)]
-        run_report: PathBuf,
-        #[arg(long)]
-        module_inventory: Option<PathBuf>,
+        out: PathBuf,
+    },
+    /// Rebuild a typed modular decoder from its portable evidence bundle.
+    VerifyModularDecoderBundle {
+        directory: PathBuf,
+        /// New verification receipt file.
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -1295,30 +1330,28 @@ fn main() -> Result<()> {
         }
         Command::VerifyModularDecoder {
             profile,
-            esi,
-            device,
-            expect_layout,
-            run_report,
-            module_inventory,
+            evidence,
             out,
         } => {
-            use ethercat_workbench::esi::modular_preview::audit::{Sources, verify};
-            let result = verify(
-                &profile,
-                Sources {
-                    esi: &esi,
-                    device,
-                    request: &expect_layout,
-                    run_report: &run_report,
-                    inventory: module_inventory.as_deref(),
-                },
-            )?;
+            let result = esi::modular_preview::audit::verify(&profile, evidence.sources())?;
             inspection_export(&result, out.as_deref())?;
             ensure!(
                 result.verified,
                 "modular decoder profile differs from the supplied evidence"
             );
             Ok(())
+        }
+        Command::BundleModularDecoder {
+            profile,
+            evidence,
+            out,
+        } => {
+            let receipt = esi::modular_preview::bundle::create(&profile, evidence.sources(), &out)?;
+            output(&receipt)
+        }
+        Command::VerifyModularDecoderBundle { directory, out } => {
+            let receipt = esi::modular_preview::bundle::verify(&directory)?;
+            inspection_export(&receipt, out.as_deref())
         }
         Command::SelectPdos {
             profile,

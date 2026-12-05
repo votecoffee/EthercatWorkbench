@@ -24,7 +24,7 @@ pub struct Verification {
     schema: u32,
     scope: &'static str,
     profile_file_name: String,
-    profile_sha256: String,
+    pub(super) profile_sha256: String,
     identity: Identity,
     slots: Vec<u32>,
     rebuilt: bool,
@@ -39,6 +39,13 @@ struct Issue {
 }
 
 impl Verification {
+    pub(super) fn require_verified(&self) -> Result<()> {
+        if let Some(issue) = self.issues.first() {
+            anyhow::bail!("{}: {}", issue.check, issue.detail);
+        }
+        Ok(())
+    }
+
     fn check(&mut self, equal: bool, check: &'static str, detail: impl Into<String>) {
         if !equal {
             self.issues.push(Issue {
@@ -58,6 +65,10 @@ impl Verification {
 }
 
 pub fn verify(path: &Path, sources: Sources<'_>) -> Result<Verification> {
+    Ok(inspect(path, &sources)?.1)
+}
+
+pub(super) fn inspect(path: &Path, sources: &Sources<'_>) -> Result<(Profile, Verification)> {
     let (saved, raw): (Profile, _) = read_json(path, MAX_PROFILE_BYTES)?;
     saved
         .validate()
@@ -99,7 +110,7 @@ pub fn verify(path: &Path, sources: Sources<'_>) -> Result<Verification> {
                 "the profile records manual placements without a module inventory"
             },
         );
-        return Ok(result);
+        return Ok((saved, result));
     }
     match rebuild(identity, provenance, sources) {
         Ok(rebuilt) => {
@@ -109,10 +120,10 @@ pub fn verify(path: &Path, sources: Sources<'_>) -> Result<Verification> {
         }
         Err(error) => result.check(false, "reconstruction", format!("{error:#}")),
     }
-    Ok(result)
+    Ok((saved, result))
 }
 
-fn rebuild(identity: &Identity, provenance: &Provenance, sources: Sources<'_>) -> Result<Profile> {
+fn rebuild(identity: &Identity, provenance: &Provenance, sources: &Sources<'_>) -> Result<Profile> {
     let placements: Vec<_> = if provenance
         .module_inventory
         .as_ref()

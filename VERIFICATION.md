@@ -1105,3 +1105,11 @@ The focused CLI check reconstructs the typed two-module fixture from the ESI, sa
 The refusal checks cover an altered source hash for each evidence file, missing or extra inventory, an invalid ESI index and a differing layout. Editing a decoder transform or changing the field kind in both the profile and its embedded provenance fails reconstruction comparison. Verification retains the earlier receipt if its output path already exists.
 
 Formatting, locked Clippy, all 197 Rust tests, the locked Windows x64 build, the focused CLI checks and the full headless regression passed. The synthetic 1 ms deadline and relative cases recorded 77 and 447 missed deadlines. Physical SAFEOP input and the GUI-plus-logger benchmark remain pending.
+
+## Version 0.122.0 portable typed modular decoder bundles (2026-12-05)
+
+The focused CLI check creates a bundle from the staged profile and the original ESI, layout request, virtual PREOP report and inventory. It compares the original and archived bytes and validates the receipt after relocation. The copied profile retains 3412FEFF as staged RxPDO data. A second bundle uses manual slots and omits inventory.
+
+Verification rejects incomplete folders, a same-size profile byte change and an edited mapping paired with a rewritten receipt. Creation rejects evidence that fails reconstruction. Both commands preserve existing destinations.
+
+Formatting, locked Clippy, all 197 Rust tests, the locked Windows x64 build, and the focused CLI checks passed. The first full regression stopped at the Windows shared-memory shutdown check after the final snapshot could not be written. The isolated retry stopped when the publisher exited during the held-reader probes. The preceding packaged release passed the isolated fixture, and the current build passed the full retry. The synthetic 1 ms deadline and relative cases recorded 666 and 1331 missed deadlines. Physical SAFEOP input and the GUI-plus-logger benchmark remain pending.
