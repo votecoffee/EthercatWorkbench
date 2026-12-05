@@ -508,6 +508,9 @@ enum Command {
     ExportObservedPdoProfile {
         profile: PathBuf,
         run_report: PathBuf,
+        /// Require the complete saved PDO layout to match this device assignment request.
+        #[arg(long)]
+        expect_layout: Option<PathBuf>,
         /// Override a Tx entry type with BIT=KIND.
         #[arg(long, value_parser = ethercat_workbench::pdo::inspect::profile::choice)]
         tx_kind: Vec<ethercat_workbench::pdo::inspect::profile::Choice>,
@@ -1459,16 +1462,18 @@ fn main() -> Result<()> {
         Command::ExportObservedPdoProfile {
             profile,
             run_report,
+            expect_layout,
             tx_kind,
             rx_kind,
             out,
         } => {
             let baseline = Profile::load(&profile)?;
-            let exported = ethercat_workbench::pdo::inspect::profile::build(
+            let exported = ethercat_workbench::pdo::inspect::profile::build_with_layout(
                 &baseline,
                 &run_report,
                 &tx_kind,
                 &rx_kind,
+                expect_layout.as_deref(),
             )?;
             exported.save(&out)?;
             output(&exported)

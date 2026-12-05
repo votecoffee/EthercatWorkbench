@@ -2460,6 +2460,70 @@ def verify_virtual_pdo_templates(cli, destination, sample=None, request=None):
     assert symmetric["saved_comparison"]["rx"]["assignments_match"] is True
 
 
+    export = ("export-observed-pdo-profile", profile, coe)
+    target = destination / "checked-device-decoder.json"
+    decoder = cli_call(cli, *export, "--expect-layout", request, "--tx-kind", "0=unsigned",
+                       "--tx-kind", "8=signed", "--out", target)
+    assert cli_call(cli, "validate", target) == decoder
+    assert decoder["esi_pdo_selection"] is None and decoder.get("modular_decoder") is None
+    provenance = decoder["observed_decoder"]
+    assert provenance["report_sha256"] == hashlib.sha256(coe.read_bytes()).hexdigest()
+    assert provenance["layout_request"] == {
+        "file_name": request.name, "sha256": hashlib.sha256(request.read_bytes()).hexdigest(),
+        "tx_requires_coe": True, "rx_requires_coe": False,
+    }
+    assert (decoder["tx_bytes"], decoder["rx_bytes"]) == (4, 2)
+    assert [f["source"] for f in decoder["tx"]] == ["manual", "override", "esi"]
+    assert [f["value"] for f in cli_call(cli, "decode", target, "A5 02 80 01")] == ["165", "-32766", "true"]
+    previous = target.read_bytes()
+    cli_call(cli, *export, "--expect-layout", request, "--out", target, success=False)
+    assert target.read_bytes() == previous
+
+    legacy = cli_call(cli, *export, "--out", destination / "legacy-device-decoder.json")
+    assert "layout_request" not in legacy["observed_decoder"]
+    assert legacy["observed_decoder"]["tx"]["withheld_bits_at_export"] == [0]
+
+    def export_refused(name, fragment, manifest=request, readback=coe, baseline=profile):
+        output = destination / f"{name}-decoder-denied.json"
+        error = cli_call(cli, export[0], baseline, readback, "--expect-layout", manifest,
+                         "--tx-kind", "0=unsigned", "--out", output, success=False)
+        assert fragment in error and not output.exists(), error
+
+    export_refused("descriptor-drift", "saved Tx PDO layout differs", manifest=drifted)
+    reordered = variant("pdo-order-changed", lambda data: data["tx"].reverse())
+    export_refused("assignment-order", "saved Tx PDO layout differs", manifest=reordered)
+    export_refused("sii-manual-direction", "require saved CoE", readback=destination / "sii.json")
+    export_refused("unknown-source-manual-direction", "require saved CoE", readback=destination / "None.json")
+    missing_rx = variant("missing-rx-readback", lambda r: r["pdo_verification"]["readback"].pop("rx"), path=coe)
+    export_refused("unavailable-rx", "saved Rx PDO layout is unavailable", readback=missing_rx)
+
+    def remove_catalog(data):
+        data["esi"]["pdo_catalog"] = []
+        data["esi_pdo_selection"] = None
+
+    detached = variant("missing-esi-catalog", remove_catalog, path=profile)
+    export_refused("missing-catalog", "requires an imported ESI PDO catalog", baseline=detached)
+    source_drift = variant("relabelled-template-source", lambda p: p["observed_decoder"]["tx"].update(
+        mapping_source="sii"), path=target)
+    error = cli_call(cli, "validate", source_drift, success=False)
+    assert "expected virtual PDO layout requires saved CoE readback" in error
+    invalid_stamp = variant("invalid-layout-stamp", lambda p: p["observed_decoder"]["layout_request"].update(
+        sha256="broken"), path=target)
+    assert "invalid expected layout request provenance" in cli_call(cli, "validate", invalid_stamp, success=False)
+
+    rx_baseline = destination / "rx-baseline.json"
+    cli_call(cli, "esi-import", rx_sample, *selector, "--out", rx_baseline)
+    rx_target = destination / "checked-dual-template-decoder.json"
+    rx_decoder = cli_call(cli, export[0], rx_baseline, coe, "--expect-layout", rx_request,
+                          "--tx-kind", "0=unsigned", "--rx-kind", "0=signed", "--out", rx_target)
+    assert rx_decoder["observed_decoder"]["layout_request"]["rx_requires_coe"]
+    assert rx_decoder["rx"][0]["source"] == "manual"
+    assert [f["value"] for f in cli_call(cli, "decode", rx_target, "FE FF", "--rx")] == ["-2"]
+    rx_staged = destination / "checked-rx-staged.json"
+    cli_call(cli, "stage-rx", rx_target, "--zero", "--set", "0=-2", "--out", rx_staged)
+    assert cli_call(cli, "validate", rx_staged)["staged_rx_hex"] == "FEFF"
+
+
 def verify_virtual_module_pdo_templates(cli, destination, sample=None, request=None):
     """Check resolved virtual module templates against simulated PREOP descriptors."""
     sample = ROOT / "samples/virtual-module-pdo-template.esi.xml" if sample is None else sample

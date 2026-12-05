@@ -68,9 +68,9 @@ impl SplitGroupPadding {
 }
 
 #[derive(Debug, Serialize)]
-pub(super) struct ExpectedLayout {
-    file_name: String,
-    sha256: String,
+pub(crate) struct ExpectedLayout {
+    pub(crate) file_name: String,
+    pub(crate) sha256: String,
     tx: Image,
     rx: Image,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -87,6 +87,12 @@ struct Image {
     template_fields: Vec<TemplateField>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     split_groups: Vec<SplitGroupPadding>,
+}
+
+impl Image {
+    fn requires_coe(&self) -> bool {
+        self.layout.mapping_source == MappingSource::EsiWithManualEntries
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -136,6 +142,34 @@ struct Candidate {
 }
 
 impl ExpectedLayout {
+    pub(crate) fn check_observed(
+        &self,
+        direction: Direction,
+        managers: &[SyncManager],
+        image_bytes: Option<usize>,
+        source: Option<MappingSource>,
+    ) -> Result<bool> {
+        let expected = match direction {
+            Direction::Tx => &self.tx,
+            Direction::Rx => &self.rx,
+        };
+        ensure!(
+            image_bytes.is_some(),
+            "saved {direction:?} PDO layout is unavailable for expected-layout export"
+        );
+        let requires_coe = expected.requires_coe();
+        ensure!(
+            !requires_coe || source == Some(MappingSource::Coe),
+            "virtual PDO templates require saved CoE layout evidence for {direction:?}"
+        );
+        ensure!(
+            image_bytes == Some(expected.image_bytes)
+                && expected.layout.same_assignments_as(managers),
+            "saved {direction:?} PDO layout differs from the expected layout request"
+        );
+        Ok(requires_coe)
+    }
+
     pub(super) fn into_typed_layout(self) -> Result<TypedLayout> {
         ensure!(
             !self.tx.template_fields.is_empty() || !self.rx.template_fields.is_empty(),
@@ -169,7 +203,7 @@ impl ExpectedLayout {
         let compare = |direction, expected: &Image| {
             let (actual, observed_bytes, unavailable) = readback.observed_layout(direction);
             if actual.is_some()
-                && expected.layout.mapping_source == MappingSource::EsiWithManualEntries
+                && expected.requires_coe()
                 && readback.mapping_source(direction) != Some(MappingSource::Coe)
             {
                 return DirectionComparison {

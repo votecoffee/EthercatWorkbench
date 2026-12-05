@@ -114,11 +114,15 @@ pub struct Verification {
 
 impl Layout {
     pub(crate) fn same_assignments(&self, other: &Self) -> bool {
-        self.sync_managers.len() == other.sync_managers.len()
+        self.same_assignments_as(&other.sync_managers)
+    }
+
+    pub(crate) fn same_assignments_as(&self, managers: &[SyncManager]) -> bool {
+        self.sync_managers.len() == managers.len()
             && self
                 .sync_managers
                 .iter()
-                .zip(&other.sync_managers)
+                .zip(managers)
                 .all(|(left, right)| left.index == right.index && left.pdos == right.pdos)
     }
 

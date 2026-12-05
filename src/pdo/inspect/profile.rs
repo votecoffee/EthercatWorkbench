@@ -1,6 +1,7 @@
 //! Build an offline decoder profile with geometry bound to saved PDO readback.
 use super::{Observed, inspect};
 use crate::{
+    esi::modular_preview::device_expectation,
     model::{Field, Identity, Kind, Profile, Source},
     pdo::{Layout, MappingSource, SyncManager, saved},
     pdo_catalog::Direction,
@@ -40,8 +41,19 @@ pub struct Provenance {
     pub reported_backend: String,
     pub reported_serial: Option<u32>,
     pub identity: Identity,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout_request: Option<LayoutRequest>,
     pub tx: Image,
     pub rx: Image,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LayoutRequest {
+    pub file_name: String,
+    pub sha256: String,
+    pub tx_requires_coe: bool,
+    pub rx_requires_coe: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +88,24 @@ impl Provenance {
                     .all(|byte| byte.is_ascii_hexdigit()),
             "invalid observed PDO decoder report provenance"
         );
+        if let Some(request) = &self.layout_request {
+            ensure!(
+                profile
+                    .esi
+                    .as_ref()
+                    .is_some_and(|esi| esi.modular.is_none() && !esi.pdo_catalog.is_empty())
+                    && !request.file_name.is_empty()
+                    && request.sha256.len() == 64
+                    && request.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                "invalid expected layout request provenance"
+            );
+            ensure!(
+                (!request.tx_requires_coe || self.tx.mapping_source == Some(MappingSource::Coe))
+                    && (!request.rx_requires_coe
+                        || self.rx.mapping_source == Some(MappingSource::Coe)),
+                "expected virtual PDO layout requires saved CoE readback"
+            );
+        }
         saved::validate_sync_manager_separation(&self.tx.sync_managers, &self.rx.sync_managers)?;
         self.tx
             .validate(Direction::Tx, profile.tx_bytes, &profile.tx)?;
@@ -131,7 +161,43 @@ pub fn build(
     tx_choices: &[Choice],
     rx_choices: &[Choice],
 ) -> Result<Profile> {
+    build_with_layout(baseline, report, tx_choices, rx_choices, None)
+}
+
+pub fn build_with_layout(
+    baseline: &Profile,
+    report: &Path,
+    tx_choices: &[Choice],
+    rx_choices: &[Choice],
+    expected_layout: Option<&Path>,
+) -> Result<Profile> {
     let inspected = inspect(baseline, report, None, None)?;
+    let layout_request = expected_layout
+        .map(|path| -> Result<LayoutRequest> {
+            let esi = baseline
+                .esi
+                .as_ref()
+                .filter(|esi| !esi.pdo_catalog.is_empty())
+                .context("expected layout export requires an imported ESI PDO catalog")?;
+            let expected = device_expectation(esi, path)?;
+            let check = |direction, observed: &Observed<'_>| {
+                expected.check_observed(
+                    direction,
+                    &observed.sync_managers,
+                    observed.image_bytes,
+                    observed.mapping_source,
+                )
+            };
+            let tx_requires_coe = check(Direction::Tx, &inspected.tx)?;
+            let rx_requires_coe = check(Direction::Rx, &inspected.rx)?;
+            Ok(LayoutRequest {
+                file_name: expected.file_name,
+                sha256: expected.sha256,
+                tx_requires_coe,
+                rx_requires_coe,
+            })
+        })
+        .transpose()?;
     let (tx_image, tx) = image(Direction::Tx, inspected.tx, tx_choices)?;
     let (rx_image, rx) = image(Direction::Rx, inspected.rx, rx_choices)?;
     ensure!(
@@ -154,6 +220,7 @@ pub fn build(
             reported_backend: evidence.reported_backend,
             reported_serial: evidence.reported_serial,
             identity,
+            layout_request,
             tx: tx_image,
             rx: rx_image,
         }),

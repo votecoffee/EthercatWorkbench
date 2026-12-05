@@ -140,6 +140,18 @@ For a device without slots, run `preview-pdo-layout`. Use `preview-modular-pdos 
 
 The expected layout identifies `device_virtual_template` as the PDO origin and `esi_with_manual_entries` as the directional mapping source. The sample places manual object `0x2200:01` at Tx bit 0, followed by the ESI's status PDO. The 4-byte Tx and 2-byte Rx expectations match the fixture. A comparison for a direction with manual entries requires an explicitly reported CoE layout. Workbench compares SyncManager, PDO order and every descriptor and reports unavailable when the source is SII or unspecified. The command previews an offline layout and can save a review receipt. [Authored ESI](../samples/virtual-pdo-template.esi.xml) · [Assignment request](../samples/virtual-pdo-expected.json)
 
+### Export a decoder from a verified device layout
+
+Import the selected device so the profile retains its ESI PDO catalog. Use `export-observed-pdo-profile --expect-layout` with the same assignment request and saved CoE report used in the device preview. Give the entries from the virtual template explicit types by observed bit position.
+
+```powershell
+.\ethercat-workbench-cli.exe esi-import samples/virtual-pdo-template.esi.xml --device 0 --out .local/template-profile.json
+.\ethercat-workbench-cli.exe export-observed-pdo-profile .local/template-profile.json .local/template-readback.json --expect-layout samples/virtual-pdo-expected.json --tx-kind 0=unsigned --out .local/template-decoder.json
+.\ethercat-workbench-cli.exe decode .local/template-decoder.json "A5 02 80 01"
+```
+
+Export requires both saved images to match the expected SyncManagers, PDO order, descriptors and lengths. A direction with a virtual template requires an explicit CoE source. The profile records the layout request hash alongside the saved report hash. Matching ESI types and explicitly supplied types retain their usual provenance in the exported profile. Open **Device → Saved PDO readback** to see the request name and digest.
+
 ### Fill templates for installed module slots
 
 In the modular preview, look for `virtual_template: true` and use `mapping.resolved` as the requested PDO index. Supply the final object indexes for that instance. Workbench resolves the declared PDO and exclusion indexes through the slot or group increments. It takes the manual descriptor indexes exactly as entered. Each template appears in `pdo_sources` as `module_virtual_template` with its slot and module identity.

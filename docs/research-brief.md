@@ -1,6 +1,6 @@
 # Research and handoff brief
 
-Version **0.125.0** opens the offline decoder directly from a verified register bundle and preloads the archived packed sample. Physical qualification remains open. [Desktop register review](desktop-review.md#review-a-register-decoder-bundle) · [Verification history](../VERIFICATION.md)
+Version **0.126.0** checks an expected device layout before exporting a typed decoder from saved PDO readback. It records the request digest alongside the observed geometry. Physical qualification remains open. [Verified device layouts](pdo-selection.md#export-a-decoder-from-a-verified-device-layout) · [Verification history](../VERIFICATION.md)
 
 ## Decisions to retain
 

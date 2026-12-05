@@ -1137,3 +1137,11 @@ The headless desktop fixture opens a relocated two-PDO register bundle from Revi
 The test changes the archived profile after verification and checks that the completed review and open decoder keep the earlier mapping. It verifies that the active profile and its input-decoder draft are preserved. The existing modular decoder test also passes through the shared payload dialog.
 
 Formatting, locked Clippy, all 198 Rust tests, the locked Windows x64 build passed. Initial headless attempts stopped at the shared-memory helper timeout and MQTT shutdown assertion. The affected fixtures passed in isolation and the full retry passed. The CLI also reopened a register bundle created by the v0.124.0 portable build. The synthetic 1 ms deadline and relative cases recorded 14 and 334 missed deadlines. Native desktop interaction, physical SAFEOP input and the GUI-plus-logger benchmark remain pending.
+
+## Version 0.126.0 guarded device PDO decoder export (2026-12-05)
+
+The authored device template fixture supplies saved CoE readback from virtual PREOP. The guarded export compares both complete assignments before creating a decoder. The fixture checks a manual Tx type, an overridden ESI type and a retained ESI type in one saved image. A second ESI variant adds a virtual Rx template and stages FEFF through its checked signed field.
+
+The CLI rejects equal-size descriptor and assignment-order changes, missing directional evidence, a missing ESI catalog and SII or unspecified readback for a virtual direction. It checks request and report digests, refusal to overwrite an existing profile, and reloading both guarded and legacy export forms. The profile rejects an invalid request digest or relabeled CoE evidence when a guarded virtual direction requires it.
+
+Formatting, locked Clippy, all 198 Rust tests, the Windows x64 build, the focused CLI checks and the full headless regression passed. The synthetic 1 ms deadline and relative cases recorded 0 and 2 missed deadlines. Physical SAFEOP input and the GUI-plus-logger benchmark remain pending.

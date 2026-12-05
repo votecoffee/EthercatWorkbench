@@ -366,6 +366,10 @@ impl App {
                     decoder.report_file_name, decoder.reported_backend
                 ));
                 ui.small(format!("Saved run SHA-256 {}", decoder.report_sha256));
+                if let Some(request) = &decoder.layout_request {
+                    ui.label(format!("Verified layout request · {}", request.file_name));
+                    ui.small(format!("Layout request SHA-256 {}", request.sha256));
+                }
                 ui.label(format!(
                     "Saved image lengths · Tx {} / Rx {} bytes",
                     decoder.tx.image_bytes, decoder.rx.image_bytes

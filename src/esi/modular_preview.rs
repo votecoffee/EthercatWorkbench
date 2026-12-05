@@ -249,11 +249,7 @@ pub fn preview_device_layout(
 ) -> Result<DeviceLayoutReview> {
     let devices = super::load(path)?;
     let source = &select_device(&devices, device, identity)?.source;
-    ensure!(
-        source.modular.is_none(),
-        "use preview-modular-pdos for ESI devices with slot declarations"
-    );
-    let mut expected_layout = expected::compose(request, source, &[], &[])?;
+    let mut expected_layout = device_expectation(source, request)?;
     let saved_readback = run_report
         .map(|path| readback::compare(path, source, None, &mut []))
         .transpose()?;
@@ -269,6 +265,17 @@ pub fn preview_device_layout(
         expected_layout,
         saved_readback,
     })
+}
+
+pub(crate) fn device_expectation(
+    source: &EsiSource,
+    request: &Path,
+) -> Result<expected::ExpectedLayout> {
+    ensure!(
+        source.modular.is_none(),
+        "use preview-modular-pdos for ESI devices with slot declarations"
+    );
+    expected::compose(request, source, &[], &[])
 }
 
 pub fn preview(
