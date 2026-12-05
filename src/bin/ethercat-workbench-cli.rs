@@ -3,6 +3,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use ethercat_workbench::{
     esi,
     model::{LogMode, Profile, Scheduler, payload_hex},
+    pdo::inspect::{audit as observed_audit, profile as observed_profile},
     run::{self, BenchApproval, Mode, RunOptions, Snapshot},
     trial_set::{TrialSet, comparison_task},
 };
@@ -83,6 +84,20 @@ impl ModularEvidence {
             inventory: self.module_inventory.as_deref(),
         }
     }
+}
+
+#[derive(Args)]
+#[group(skip)]
+struct ObservedPdoChoices {
+    /// Require the complete saved PDO layout to match this device assignment request.
+    #[arg(long)]
+    expect_layout: Option<PathBuf>,
+    /// Choose a Tx entry type with BIT=KIND.
+    #[arg(long, value_parser = observed_profile::choice)]
+    tx_kind: Vec<observed_profile::Choice>,
+    /// Choose an Rx entry type with BIT=KIND.
+    #[arg(long, value_parser = observed_profile::choice)]
+    rx_kind: Vec<observed_profile::Choice>,
 }
 
 #[derive(Subcommand)]
@@ -508,17 +523,24 @@ enum Command {
     ExportObservedPdoProfile {
         profile: PathBuf,
         run_report: PathBuf,
-        /// Require the complete saved PDO layout to match this device assignment request.
-        #[arg(long)]
-        expect_layout: Option<PathBuf>,
-        /// Override a Tx entry type with BIT=KIND.
-        #[arg(long, value_parser = ethercat_workbench::pdo::inspect::profile::choice)]
-        tx_kind: Vec<ethercat_workbench::pdo::inspect::profile::Choice>,
-        /// Override an Rx entry type with BIT=KIND.
-        #[arg(long, value_parser = ethercat_workbench::pdo::inspect::profile::choice)]
-        rx_kind: Vec<ethercat_workbench::pdo::inspect::profile::Choice>,
+        #[command(flatten)]
+        choices: ObservedPdoChoices,
         #[arg(long)]
         out: PathBuf,
+    },
+    /// Rebuild a saved observed PDO decoder and check it against the supplied export inputs.
+    VerifyObservedPdoDecoder {
+        profile: PathBuf,
+        /// Baseline profile used for the export's identity and ESI catalog.
+        #[arg(long)]
+        baseline: PathBuf,
+        #[arg(long)]
+        run_report: PathBuf,
+        #[command(flatten)]
+        choices: ObservedPdoChoices,
+        /// Save the verification receipt to a new JSON file.
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
     /// Compare saved timing trials with matching settings except for their scheduler. No bus operations.
     CompareRuns {
@@ -1462,21 +1484,41 @@ fn main() -> Result<()> {
         Command::ExportObservedPdoProfile {
             profile,
             run_report,
-            expect_layout,
-            tx_kind,
-            rx_kind,
+            choices,
             out,
         } => {
             let baseline = Profile::load(&profile)?;
-            let exported = ethercat_workbench::pdo::inspect::profile::build_with_layout(
+            let exported = observed_profile::build_with_layout(
                 &baseline,
                 &run_report,
-                &tx_kind,
-                &rx_kind,
-                expect_layout.as_deref(),
+                &choices.tx_kind,
+                &choices.rx_kind,
+                choices.expect_layout.as_deref(),
             )?;
             exported.save(&out)?;
             output(&exported)
+        }
+        Command::VerifyObservedPdoDecoder {
+            profile,
+            baseline,
+            run_report,
+            choices,
+            out,
+        } => {
+            let result = observed_audit::verify(
+                &profile,
+                &baseline,
+                &run_report,
+                &choices.tx_kind,
+                &choices.rx_kind,
+                choices.expect_layout.as_deref(),
+            )?;
+            inspection_export(&result, out.as_deref())?;
+            ensure!(
+                result.verified,
+                "observed PDO decoder profile differs from the supplied export inputs"
+            );
+            Ok(())
         }
         Command::StageRx {
             profile,

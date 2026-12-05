@@ -2523,6 +2523,59 @@ def verify_virtual_pdo_templates(cli, destination, sample=None, request=None):
     cli_call(cli, "stage-rx", rx_target, "--zero", "--set", "0=-2", "--out", rx_staged)
     assert cli_call(cli, "validate", rx_staged)["staged_rx_hex"] == "FEFF"
 
+    def audit(path=target, baseline=profile, report=coe, manifest=request, kinds=None, out=None, success=True):
+        if kinds is None:
+            kinds = ("--tx-kind", "0=unsigned", "--tx-kind", "8=signed")
+        inputs = ("--expect-layout", manifest) if manifest is not None else ()
+        output = ("--out", out) if out is not None else ()
+        return cli_call(cli, "verify-observed-pdo-decoder", path, "--baseline", baseline,
+                        "--run-report", report, *inputs, *kinds, *output, success=success)
+
+    receipt = destination / "device-decoder-check.json"
+    verified = audit(out=receipt)
+    assert verified == json.loads(receipt.read_bytes())
+    assert verified["verified"] and verified["issues"] == []
+    assert verified["scope"] == "saved_observed_pdo_decoder_reconstruction"
+    for key, source in (("profile_sha256", target), ("baseline_sha256", profile),
+                        ("run_report_sha256", coe), ("layout_request_sha256", request)):
+        assert verified[key] == hashlib.sha256(source.read_bytes()).hexdigest()
+    before = receipt.read_bytes()
+    audit(out=receipt, success=False)
+    assert receipt.read_bytes() == before
+    assert target.read_bytes() == previous
+
+    moved_report = destination / "relocated-pdo-report.json"
+    moved_request = destination / "relocated-assignment.json"
+    moved_report.write_bytes(coe.read_bytes())
+    moved_request.write_bytes(request.read_bytes())
+    assert audit(report=moved_report, manifest=moved_request) == verified
+    assert audit(path=destination / "legacy-device-decoder.json", manifest=None, kinds=())["verified"]
+    assert audit(path=rx_staged, baseline=rx_baseline, manifest=rx_request,
+                 kinds=("--tx-kind", "0=unsigned", "--rx-kind", "0=signed"))["verified"]
+
+    def rejected(check, **options):
+        result = audit(success=False, **options)
+        assert result["verified"] is False and check in [issue["check"] for issue in result["issues"]], result
+
+    edited = variant("decoder-kind-edited", lambda p: p["tx"][1].update(kind="unsigned"), path=target)
+    assert cli_call(cli, "validate", edited)["tx"][1]["kind"] == "unsigned"
+    rejected("tx_decoder_fields", path=edited)
+    swapped = variant("decoder-endianness-edited", lambda p: p["rx"][0].update(big_endian=True), path=target)
+    assert cli_call(cli, "validate", swapped)["rx"][0]["big_endian"]
+    rejected("rx_decoder_fields", path=swapped)
+    changed_logging = variant("decoder-logging-edited", lambda p: p["tx"][0].update(log=False), path=target)
+    assert audit(path=changed_logging)["verified"]
+    rejected("tx_decoder_fields", kinds=("--tx-kind", "8=signed"))
+    rejected("layout_request", manifest=None)
+    rejected("layout_request", path=destination / "legacy-device-decoder.json", kinds=())
+    rejected("reconstruction", manifest=drifted)
+    rejected("reconstruction", report=destination / "sii.json")
+    rejected("run_report_hash", report=variant("report-reserialized", lambda _: None, path=coe))
+    rejected("layout_request_hash", manifest=variant("request-reserialized", lambda _: None))
+    changed_esi = variant("decoder-esi-edited", lambda p: p["esi"]["pdo_capabilities"].update(
+        upload=False), path=target)
+    rejected("esi_provenance", path=changed_esi)
+
 
 def verify_virtual_module_pdo_templates(cli, destination, sample=None, request=None):
     """Check resolved virtual module templates against simulated PREOP descriptors."""

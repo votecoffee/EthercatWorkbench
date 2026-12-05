@@ -8,6 +8,7 @@ use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use std::{collections::BTreeMap, path::Path};
 
+pub mod audit;
 pub mod profile;
 
 #[derive(Debug, Serialize)]

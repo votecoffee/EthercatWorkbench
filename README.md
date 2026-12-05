@@ -97,6 +97,8 @@ Use `preview-pdo-layout` to fill entryless virtual device PDO templates. Use `pr
 
 Use `inspect-pdo-readback PROFILE RUN_REPORT` to review observed assignments. Use `export-observed-pdo-profile` to save their typed fields and bit offsets for offline decode or Rx staging. Add `--expect-layout` to require an exact saved layout match before export for a device without slots. [Saved dynamic PDO readback](docs/pdo-selection.md#inspect-saved-dynamic-pdo-readback)
 
+Use `verify-observed-pdo-decoder` with the export inputs to check a saved decoder’s field definitions and layout provenance. [Verify a saved observed PDO decoder](docs/pdo-selection.md#verify-a-saved-observed-pdo-decoder)
+
 Add `--run-report samples/fixed-slot-pdo-readback.json` to compare the preview with the sample's saved PDO descriptors, assignment and bit placement. [Readback comparison](docs/pdo-selection.md#compare-module-candidates-with-saved-pdo-readback)
 
 Use `--tx-hex` and `--rx-hex` with the saved report to decode a full payload at the matched candidates' reported bit positions. [Modular payload decode](docs/pdo-selection.md#decode-a-modular-payload-from-saved-placement)

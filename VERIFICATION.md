@@ -1145,3 +1145,11 @@ The authored device template fixture supplies saved CoE readback from virtual PR
 The CLI rejects equal-size descriptor and assignment-order changes, missing directional evidence, a missing ESI catalog and SII or unspecified readback for a virtual direction. It checks request and report digests, refusal to overwrite an existing profile, and reloading both guarded and legacy export forms. The profile rejects an invalid request digest or relabeled CoE evidence when a guarded virtual direction requires it.
 
 Formatting, locked Clippy, all 198 Rust tests, the Windows x64 build, the focused CLI checks and the full headless regression passed. The synthetic 1 ms deadline and relative cases recorded 0 and 2 missed deadlines. Physical SAFEOP input and the GUI-plus-logger benchmark remain pending.
+
+## Version 0.127.0 observed PDO decoder verification (2026-12-05)
+
+The headless verifier reconstructed the exported device decoder from its supplied baseline, saved report, layout request and Tx/Rx type choices. The virtual PREOP fixture accepted copies of the report and layout request with new filenames, an export without a layout request, a changed logging selection and a dual-template decoder with staged RxPDO bytes.
+
+The CLI rejected a changed field type or byte order, a missing explicit type, changed ESI metadata and changed report or request bytes with equivalent decoded content. It also rejected changed descriptors and SII evidence for a requested virtual template. The receipt carries the hashes used for verification and preserves existing output files.
+
+Formatting, locked Clippy, 198 Rust tests, the Windows x64 build, focused CLI checks and full headless regression passed. At the synthetic 1 ms target, the deadline and relative cases recorded 109 and 0 missed deadlines. Physical SAFEOP input and the GUI-plus-logger run remain pending.

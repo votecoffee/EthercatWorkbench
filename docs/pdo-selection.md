@@ -152,6 +152,16 @@ Import the selected device so the profile retains its ESI PDO catalog. Use `expo
 
 Export requires both saved images to match the expected SyncManagers, PDO order, descriptors and lengths. A direction with a virtual template requires an explicit CoE source. The profile records the layout request hash alongside the saved report hash. Matching ESI types and explicitly supplied types retain their usual provenance in the exported profile. Open **Device → Saved PDO readback** to see the request name and digest.
 
+### Verify a saved observed PDO decoder
+
+Supply the baseline profile used for export, the exact saved PDO report, and any layout request and explicit type choices used to produce the decoder. An export without a layout request can be checked by omitting `--expect-layout`.
+
+```powershell
+.\ethercat-workbench-cli.exe verify-observed-pdo-decoder .local/template-decoder.json --baseline .local/template-profile.json --run-report .local/template-readback.json --expect-layout samples/virtual-pdo-expected.json --tx-kind 0=unsigned --out .local/template-decoder-check.json
+```
+
+Workbench reruns the export and checks the report and request hashes, ESI metadata against the supplied baseline, directional provenance and ordered field definitions, including type, byte transforms and source. Matching evidence can be copied or renamed. Logging selections and staged RxPDO values remain editable. A reconstruction mismatch returns a nonzero exit and a JSON receipt with failing checks. `--out` saves the receipt to a new file. This offline check uses the ESI catalog retained in the supplied baseline.
+
 ### Fill templates for installed module slots
 
 In the modular preview, look for `virtual_template: true` and use `mapping.resolved` as the requested PDO index. Supply the final object indexes for that instance. Workbench resolves the declared PDO and exclusion indexes through the slot or group increments. It takes the manual descriptor indexes exactly as entered. Each template appears in `pdo_sources` as `module_virtual_template` with its slot and module identity.

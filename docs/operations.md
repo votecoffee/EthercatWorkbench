@@ -79,6 +79,8 @@ Use `preview-pdo-layout ESI --device INDEX --expect-layout REQUEST` to compose a
 
 Use `inspect-pdo-readback PROFILE RUN_REPORT` to review the saved PDO layout for the profile's expected device. Add `--tx-hex` or `--rx-hex` to inspect raw values using observed entry positions. For a device without slots, add `--expect-layout REQUEST` to require both saved assignments to match an ESI-based request before exporting. Use `export-observed-pdo-profile` to save a new offline decoder with supported ESI types or explicit `--tx-kind` and `--rx-kind` choices. [Saved dynamic PDO readback](pdo-selection.md#inspect-saved-dynamic-pdo-readback)
 
+Use `verify-observed-pdo-decoder` with the same baseline, report, layout request and type choices to check a saved decoder against a fresh offline export. [Verification command and receipt](pdo-selection.md#verify-a-saved-observed-pdo-decoder)
+
 ## Decode and stage offline
 
 ```powershell
