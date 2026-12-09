@@ -1,6 +1,6 @@
 # Research and handoff brief
 
-Version **0.126.0** checks an expected device layout before exporting a typed decoder from saved PDO readback. It records the request digest alongside the observed geometry. Physical qualification remains open. [Verified device layouts](pdo-selection.md#export-a-decoder-from-a-verified-device-layout) · [Verification history](../VERIFICATION.md)
+The observed PDO workflow checks an expected device layout before export and records the request digest alongside the observed geometry. Version **0.127.0** adds verification by reconstructing the saved decoder from the export inputs. Physical qualification remains open. [Decoder verification](pdo-selection.md#verify-a-saved-observed-pdo-decoder) · [Verification history](../VERIFICATION.md)
 
 ## Decisions to retain
 
@@ -22,11 +22,10 @@ EtherCrab's early private PDO initializer still expects expedited small-object C
 
 The physical device and revision, ESI, isolated NIC and signal to log are pending. With the selected device and approved setup scope, establish SAFEOP input by observing an independent signal change. Run repeated deadline and relative scheduler trials with the GUI and logger active. The implemented physical acquisition path covers one-device SAFEOP input. OP output and DC activation have dedicated virtual rehearsals. Live outputs, PDO downloads, DC activation and grouped acquisition still require implementation and approval for the intended hardware. [Bench guide](bench-qualification.md) · [Output rehearsal](output-staging.md#rehearse-op-time-and-watchdog-limits) · [Roadmap](../ROADMAP.md)
 
-## Local retention after cleanup
+## Where to find retained evidence
 
-- Retain each verified delivery ZIP with its matching receipt, plus the 0.32.0/0.31.0 pre-redesign baselines. Keep current GUI/CLI executables at the source release path; generated rebuild caches are disposable when no build is active.
-- Keep the Rust toolchain/tool binaries, cached locked dependencies, current Cargo EtherCrab checkout, canonical SDK extraction/original ZIP, installed skill and current 0.32.0 verification data.
-- Older private evidence/helpers are compressed under ignored `.local/research-archive/`. The development archive retains per-file hashes and original paths, including raw captures and prior failure receipts; generated executable copies were omitted. A second archive retains the clean pinned EtherCrab research checkout's file bytes, while its duplicate Git history was removed.
-- Stale build caches, 31 older distribution ZIPs, duplicate extractions and superseded helper files were removed. The next Cargo build will recreate its build cache; no rebuild was performed merely to validate this cleanup.
+- Delivery ZIPs are in the Codex workspace’s `outputs` directory. Matching receipts are under `.local/releases/`. The current Windows x64 executables are in `target/x86_64-pc-windows-msvc/release/`. Cargo recreates its host caches in `target/debug/` and `target/release/` after cleanup.
+- `.local/research-archive/` contains older source and bench research, captured evidence and failure receipts. Use the dated index and archive manifests to recover selected files for review. Historical report paths identify the original evidence location.
+- `.local/scratch-retention-20261209/` contains the verified archive and restoration map for historical package checks and fixture evidence collected from the retired scratch workspace. Recent release reports and unresolved failures are retained in `.local/` beside the archive directories.
 
-The ignored `.local/cleanup-20261114/` receipt records the inventory, scoped deletion plan/log, archive hashes and post-cleanup checks. Historical paths inside archived reports remain historical. Extract selected evidence to a new directory when needed; do not treat archived snapshots as current input. The existing [verification history](../VERIFICATION.md) and detailed source review remain intact, so this brief can replace rereading the full development history for routine continuation.
+Keep the locked build environment, vendor originals, current release evidence and unresolved failures available. Use the [verification history](../VERIFICATION.md) for published test outcomes and the [bench guide](bench-qualification.md) for physical acceptance.
