@@ -1,12 +1,19 @@
 # EtherCAT Workbench
 
+<img src="https://raw.githubusercontent.com/votecoffee/EthercatWorkbench/main/docs/media/logo.png" alt="EtherCAT Workbench logo" width="80" align="right">
+
 Windows x64 Rust desktop application and headless CLI for EtherCAT MainDevice bench commissioning, SAFEOP input inspection, PDO decoding and CSV capture.
+
+[Download for Windows x64](https://github.com/votecoffee/EthercatWorkbench/releases/latest)
+
+![EtherCAT Workbench Inputs tab decoding synthetic PDO data while the CSV logger is running](https://raw.githubusercontent.com/votecoffee/EthercatWorkbench/main/docs/media/workbench.png)
 
 For the current decisions, evidence limits and retained artifacts, start with the [research brief](docs/research-brief.md).
 
 ## Table of Contents
 
 - [Install](#install)
+- [Demo](#demo)
 - [Usage](#usage)
 - [Maintainers](#maintainers)
 - [Contributing](#contributing)
@@ -14,7 +21,7 @@ For the current decisions, evidence limits and retained artifacts, start with th
 
 ## Install
 
-Extract the portable ZIP. Launch `ethercat-workbench.exe` for the GUI or use `ethercat-workbench-cli.exe` from PowerShell. Offline mode runs with no EtherCAT hardware. Live mode uses the separately installed x64 [Npcap runtime](https://npcap.com/#download), an Ethernet NIC connected to an isolated bench, and access permitted by the Npcap driver policy.
+Download the Windows x64 ZIP from [GitHub Releases](https://github.com/votecoffee/EthercatWorkbench/releases/latest) and extract it. Launch `ethercat-workbench.exe` for the GUI or use `ethercat-workbench-cli.exe` from PowerShell. Offline mode runs with no EtherCAT hardware. Live mode uses the separately installed x64 [Npcap runtime](https://npcap.com/#download), an Ethernet NIC connected to an isolated bench, and access permitted by the Npcap driver policy.
 
 Start with the [operations guide](docs/operations.md) for ESI/manual setup, CLI and hardware boundaries. Developers and future chats can use [AGENTS.md](AGENTS.md) and the [development guide](docs/development.md). Run `powershell -File tools/install-skill.ps1` to install the bundled [EtherCAT Workbench skill](skills/ethercat-workbench/SKILL.md) for future Codex chats, bound to this extracted/source root; modified or unowned installed files are preserved.
 
@@ -24,6 +31,12 @@ To build from source, install Rust 1.92 or later, the MSVC x64 toolchain and Win
 $env:LIBPCAP_LIBDIR = (Resolve-Path .local/vendor/npcap/Lib/x64).Path
 cargo build --locked --release --target x86_64-pc-windows-msvc
 ```
+
+## Demo
+
+The offline demo decodes changing synthetic PDO inputs, writes every valid sample to CSV, and audits the saved capture with `verify-capture`. To run it from the Windows package, open **Device → Use offline demo**, configure **Logging**, then choose **Connect… → Offline fixtures**.
+
+![Animated demo showing changing TxPDO values in Workbench followed by rows from the audited CSV](https://raw.githubusercontent.com/votecoffee/EthercatWorkbench/main/docs/media/pdo-to-csv.gif)
 
 ## Usage
 
