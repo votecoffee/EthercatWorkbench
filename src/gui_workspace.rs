@@ -1146,6 +1146,8 @@ pub(crate) mod tests {
     fn completed_rotated_capture_hands_off_its_report_and_original_csv_base() {
         let mut app = app();
         app.profile = serde_json::from_str(include_str!("../samples/synthetic.json")).unwrap();
+        // Pace the fixture so two-row CSV rotation can drain while egui is driven headlessly.
+        app.profile.requested_cycle_us = 20_000;
         app.profile.rotate_rows = 2;
         let dir = PathBuf::from(".local").join(format!(
             "gui-capture-review-{}-{}",
@@ -1176,6 +1178,7 @@ pub(crate) mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         click(&mut app, &ctx, "Stop and flush");
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
         while app.session.is_some() {
             app.refresh(&ctx);
             assert!(
